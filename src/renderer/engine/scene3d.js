@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { color as paletteColor, sleep } from "./sketch.js";
+import { color as paletteColor, PALETTE, sleep } from "./sketch.js";
 import { PREFABS, Z_AXIS } from "./prefabs.js";
 
 const DEG = Math.PI / 180;
@@ -16,6 +16,10 @@ const easeOutBack = (t) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 function threeColor(c, fallback = "#9aa0a6") {
+  if (typeof c === "string" && c) {
+    const pal = PALETTE[c.toLowerCase()];
+    if (pal) return new THREE.Color(pal.stroke);
+  }
   try {
     return new THREE.Color(typeof c === "string" && c ? c : fallback);
   } catch {
@@ -24,20 +28,38 @@ function threeColor(c, fallback = "#9aa0a6") {
 }
 
 function material(op) {
-  const c = threeColor(op.color);
-  switch (String(op.material || "").toLowerCase()) {
+  const kind = String(op.material || "").toLowerCase();
+  const defaults = { copper: "#cf7a3a", gold: "#e0b84c", chrome: "#d8dee6", wood: "#b98552", water: "#4aa3ff", ceramic: "#f2efe9", concrete: "#a8acb2", skin: "#e6b89c", fabric: "#6f88b8" };
+  const c = threeColor(op.color || defaults[kind]);
+  switch (kind) {
     case "metal":
-      return new THREE.MeshStandardMaterial({ color: c, metalness: 0.45, roughness: 0.36 });
+      return new THREE.MeshStandardMaterial({ color: c, metalness: 0.55, roughness: 0.34 });
+    case "chrome":
+      return new THREE.MeshStandardMaterial({ color: c, metalness: 0.9, roughness: 0.14 });
+    case "copper":
+    case "gold":
+      return new THREE.MeshStandardMaterial({ color: c, metalness: 0.82, roughness: 0.24 });
     case "glass":
       return new THREE.MeshPhysicalMaterial({ color: c, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, clearcoat: 1 });
+    case "water":
+      return new THREE.MeshPhysicalMaterial({ color: c, metalness: 0, roughness: 0.12, transparent: true, opacity: 0.58, depthWrite: false, clearcoat: 0.9 });
     case "glow":
-      return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.3, roughness: 0.4 });
+      return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.35, roughness: 0.38 });
     case "rubber":
-      return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.95 });
+      return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.94 });
+    case "wood":
+      return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.78 });
+    case "ceramic":
+      return new THREE.MeshPhysicalMaterial({ color: c, metalness: 0, roughness: 0.25, clearcoat: 0.55 });
+    case "fabric":
+    case "concrete":
+      return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.92 });
+    case "skin":
+      return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.62 });
     case "matte":
       return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.85 });
     default:
-      return new THREE.MeshStandardMaterial({ color: c, metalness: 0.1, roughness: 0.45 });
+      return new THREE.MeshStandardMaterial({ color: c, metalness: 0.1, roughness: 0.42 });
   }
 }
 
@@ -169,7 +191,27 @@ export class Scene3D {
     this.lines.classList.add("scene-lines");
     this.tagLayer = document.createElement("div");
     this.tagLayer.className = "scene-tags";
-    this.el.append(this.canvas, this.lines, this.tagLayer);
+    this.captionEl = document.createElement("div");
+    this.captionEl.className = "scene-caption";
+    this.toolsEl = document.createElement("div");
+    this.toolsEl.className = "scene-tools";
+    this.toolsEl.innerHTML = `<button data-act="reset" title="Reset view">↺</button><button data-act="explode" title="Explode / assemble parts">⤢</button><button data-act="spin" title="Toggle auto-rotate">⟳</button><button data-act="close" title="Close">×</button>`;
+    this.toolsEl.addEventListener("click", (e) => {
+      const act = e.target?.dataset?.act;
+      if (act === "reset") {
+        this.userMoved = false;
+        this.focused = null;
+        this.frame();
+      } else if (act === "explode") {
+        this.explode({ amount: this.exploded > 0.05 ? 0 : 1 });
+      } else if (act === "spin") {
+        this.controls.autoRotate = !this.controls.autoRotate;
+        e.target.classList.toggle("on", this.controls.autoRotate);
+      } else if (act === "close") {
+        stage.removeItem(this);
+      }
+    });
+    this.el.append(this.canvas, this.lines, this.tagLayer, this.captionEl, this.toolsEl);
     stage.layer.appendChild(this.el);
 
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true, premultipliedAlpha: true });
@@ -177,7 +219,7 @@ export class Scene3D {
     this.renderer.setSize(w, h, false);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
@@ -185,9 +227,14 @@ export class Scene3D {
     this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = this.envTex;
     pmrem.dispose();
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(4, 8, 6);
-    this.scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f99, 0.5));
+    // 3-point studio rig: warm key, cool fill, gentle rim + hemisphere bounce.
+    const key = new THREE.DirectionalLight(0xfff9f0, 1.55);
+    key.position.set(5, 9, 7);
+    const fill = new THREE.DirectionalLight(0xdceaff, 0.55);
+    fill.position.set(-6, 4, 3);
+    const rim = new THREE.DirectionalLight(0xfff3d6, 0.65);
+    rim.position.set(-2, 6, -7);
+    this.scene.add(key, fill, rim, new THREE.HemisphereLight(0xffffff, 0x868c96, 0.45));
 
     this.camera = new THREE.PerspectiveCamera(32, w / h, 0.01, 2000);
     this.camera.position.set(10, 8, 12);
@@ -219,8 +266,18 @@ export class Scene3D {
     this.goal = null;
     this.userMoved = false;
     this.focused = null;
+    this.exploded = 0;
+    this.basePositions = new Map();
+    this.highlightedId = null;
     this._box = new THREE.Box3();
     this._v = new THREE.Vector3();
+    if (op.grid) {
+      const grid = new THREE.GridHelper(12, 12, 0xb8b1a3, 0xd8d2c6);
+      grid.position.y = -0.01;
+      grid.userData.ignoreFit = true;
+      this.scene.add(grid);
+    }
+    if (op.caption) this.caption({ text: op.caption });
     requestAnimationFrame(() => this.el.classList.add("in"));
     stage.scenes.add(this);
   }
@@ -481,11 +538,18 @@ export class Scene3D {
     el.textContent = String(op.text ?? op.target ?? "").slice(0, 40);
     Object.assign(el.style, { background: c.fill, borderColor: c.stroke, color: c.ink });
     this.tagLayer.appendChild(el);
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    line.setAttribute("fill", "none");
     const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    dot.setAttribute("r", "3.2");
+    dot.setAttribute("r", "3.4");
     this.lines.append(line, dot);
     const tag = { el, line, dot, target, at: op.at ? new THREE.Vector3(...vec3(op.at)) : null, x: null, y: null, w: 0, h: 0 };
+    if (op.step != null && op.step !== "") {
+      const badge = document.createElement("span");
+      badge.className = "tag-step";
+      badge.textContent = String(op.step).slice(0, 3);
+      el.prepend(badge);
+    }
     this.tags.push(tag);
     requestAnimationFrame(() => el.classList.add("in"));
     return sleep(260);
@@ -535,8 +599,127 @@ export class Scene3D {
         p.group.quaternion.slerpQuaternions(fromQ, toQ, e);
       },
     });
+    if (op.trail) {
+      const startW = p.group.getWorldPosition(new THREE.Vector3());
+      const endW = holder.localToWorld(toPos.clone());
+      if (startW.distanceTo(endW) > 0.05) {
+        const pts = [];
+        for (let i = 0; i <= 20; i++) pts.push(startW.clone().lerp(endW, i / 20));
+        const trailGeo = new THREE.BufferGeometry().setFromPoints(pts);
+        const trailMat = new THREE.LineDashedMaterial({ color: 0xf2b705, dashSize: 0.14, gapSize: 0.09, transparent: true, opacity: 0.8 });
+        const trail = new THREE.Line(trailGeo, trailMat);
+        trail.computeLineDistances();
+        this.scene.add(trail);
+      }
+    }
     // "wait":false starts the next op straight away, so several parts can move together.
     return op.wait === false ? sleep(40) : sleep(seconds * 1000);
+  }
+
+  /** Updates the live step caption bar at the bottom of the 3D panel. */
+  caption(op) {
+    const t = String(op.text ?? "").trim().slice(0, 140);
+    this.captionEl.textContent = t;
+    this.captionEl.classList.toggle("on", !!t);
+  }
+
+  /** Highlights one part with a gentle glow and softens the rest so the eye goes straight to what is being explained. */
+  highlight(op) {
+    const id = op.target ? String(op.target) : null;
+    this.highlightedId = id;
+    const glowCol = threeColor(op.color || "yellow", "#ffd23f");
+    for (const [pid, part] of this.parts) {
+      if (part.group.userData.ignoreFit) continue;
+      const isTarget = id && pid === id;
+      part.group.traverse((m) => {
+        if (!m.isMesh || !m.material || Array.isArray(m.material)) return;
+        const mat = m.material;
+        if (!mat.userData._saved) {
+          mat.userData._saved = {
+            emissive: mat.emissive ? mat.emissive.clone() : null,
+            emissiveIntensity: mat.emissiveIntensity ?? 0,
+            opacity: mat.opacity ?? 1,
+            transparent: !!mat.transparent,
+          };
+        }
+        const s = mat.userData._saved;
+        if (!id) {
+          if (mat.emissive && s.emissive) mat.emissive.copy(s.emissive);
+          if (mat.emissiveIntensity !== undefined) mat.emissiveIntensity = s.emissiveIntensity;
+          mat.opacity = s.opacity;
+          mat.transparent = s.transparent;
+        } else if (isTarget) {
+          if (mat.emissive) mat.emissive.copy(glowCol);
+          if (mat.emissiveIntensity !== undefined) mat.emissiveIntensity = Math.max(0.55, s.emissiveIntensity);
+          mat.opacity = s.opacity;
+          mat.transparent = s.transparent;
+        } else {
+          if (mat.emissive && s.emissive) mat.emissive.copy(s.emissive);
+          if (mat.emissiveIntensity !== undefined) mat.emissiveIntensity = s.emissiveIntensity * 0.4;
+          if (!s.transparent) {
+            mat.transparent = true;
+            mat.opacity = 0.42;
+          }
+        }
+        mat.needsUpdate = true;
+      });
+    }
+    if (id && op.focus) this.focus({ target: id });
+    return sleep(260);
+  }
+
+  /** Smoothly slides root assembly parts outward from the centre (`amount`: 0..2, 0 reassembles). */
+  explode(op = {}) {
+    const amount = Math.max(0, Math.min(2.5, num(op.amount, 1)));
+    const seconds = Math.max(0.25, Math.min(3, num(op.seconds, 1.0)));
+    const center = this._fitBox().getCenter(new THREE.Vector3());
+    const targets = [];
+    for (const [id, p] of this.parts) {
+      if (p.group.parent !== this.root || p.group.userData.ignoreFit) continue;
+      if (!this.basePositions.has(id)) this.basePositions.set(id, p.group.position.clone());
+      const base = this.basePositions.get(id);
+      const offset = base.clone().sub(center);
+      if (offset.lengthSq() < 1e-4) offset.set(0, 0.4, 0);
+      const goal = base.clone().addScaledVector(offset, amount * 0.55);
+      targets.push({ group: p.group, from: p.group.position.clone(), to: goal });
+    }
+    this.exploded = amount;
+    this.toolsEl?.querySelector('[data-act="explode"]')?.classList.toggle("on", amount > 0.05);
+    if (!targets.length) return;
+    this.tweens.push({
+      t: 0,
+      dur: seconds,
+      refit: true,
+      step: (k) => {
+        const e = easeInOut(k);
+        for (const t of targets) t.group.position.lerpVectors(t.from, t.to, e);
+      },
+    });
+    return sleep(seconds * 1000);
+  }
+
+  /** A 3D dimension / measurement line between two points with end ticks and a midpoint label. */
+  measure(op) {
+    const a = new THREE.Vector3(...vec3(op.from, [0, 0, 0]));
+    const b = new THREE.Vector3(...vec3(op.to, [1, 0, 0]));
+    const len = a.distanceTo(b);
+    if (len < 1e-4) return;
+    const col = paletteColor(op.color || "blue").stroke;
+    const dir = b.clone().sub(a).normalize();
+    const perp = new THREE.Vector3().crossVectors(dir, Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+    const tick = Math.min(0.22, len * 0.12);
+    const pts = [
+      a, b,
+      a.clone().addScaledVector(perp, tick), a.clone().addScaledVector(perp, -tick),
+      b.clone().addScaledVector(perp, tick), b.clone().addScaledVector(perp, -tick),
+    ];
+    const mat = new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.92 });
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), mat);
+    lines.renderOrder = 11;
+    this.root.add(lines);
+    if (op.text) this.tag({ at: a.clone().lerp(b, 0.5).toArray(), text: op.text, color: op.color || "blue" });
+    this.needsFrame = true;
+    return sleep(260);
   }
 
   /** A labelled 3D arrow (force, velocity, current...) that grows from "from" to "to". */
@@ -684,7 +867,11 @@ export class Scene3D {
       const visible = !behind && t.a.x > -20 && t.a.x < W + 20 && t.a.y > -20 && t.a.y < H + 20;
       t.el.style.visibility = t.line.style.visibility = t.dot.style.visibility = visible ? "" : "hidden";
       if (!visible) continue;
-      (t.a.x < mid ? sides.left : sides.right).push(t);
+      // Hysteresis prevents a tag near the horizontal centre from ping-ponging sides while a part spins.
+      if (!t.side) t.side = t.a.x < mid ? "left" : "right";
+      else if (t.side === "left" && t.a.x > mid + 24) t.side = "right";
+      else if (t.side === "right" && t.a.x < mid - 24) t.side = "left";
+      sides[t.side].push(t);
     }
     for (const [side, list] of Object.entries(sides)) {
       list.sort((a, b) => a.a.y - b.a.y);
@@ -705,10 +892,15 @@ export class Scene3D {
         t.el.style.transform = `translate(${t.x}px, ${t.y}px)`;
         const ex = side === "left" ? t.x + t.w : t.x;
         const ey = t.y + t.h / 2;
-        t.line.setAttribute("x1", ex);
-        t.line.setAttribute("y1", ey);
-        t.line.setAttribute("x2", t.a.x);
-        t.line.setAttribute("y2", t.a.y);
+        if (t.line.tagName === "polyline") {
+          const elbowX = side === "left" ? Math.min(t.a.x, ex + 14) : Math.max(t.a.x, ex - 14);
+          t.line.setAttribute("points", `${ex},${ey} ${elbowX},${ey} ${t.a.x},${t.a.y}`);
+        } else {
+          t.line.setAttribute("x1", ex);
+          t.line.setAttribute("y1", ey);
+          t.line.setAttribute("x2", t.a.x);
+          t.line.setAttribute("y2", t.a.y);
+        }
         t.dot.setAttribute("cx", t.a.x);
         t.dot.setAttribute("cy", t.a.y);
       }

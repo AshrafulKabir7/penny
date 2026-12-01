@@ -5,9 +5,9 @@
 // account signed in through the Penny app for Windows (ChatGPT, Claude API, Google), reached over native messaging.
 // Penny has no server.
 
-import { ClaudeApiProvider, testClaudeKey } from "../src/main/providers/anthropic.js";
-import { OpenAiApiProvider, testOpenAiKey } from "../src/main/providers/openai.js";
-import { GeminiApiProvider, testGeminiKey } from "../src/main/providers/gemini.js";
+import { ClaudeApiProvider, testClaudeKey, listClaudeModels } from "../src/main/providers/anthropic.js";
+import { OpenAiApiProvider, testOpenAiKey, listOpenAiModels } from "../src/main/providers/openai.js";
+import { GeminiApiProvider, testGeminiKey, listGeminiModels } from "../src/main/providers/gemini.js";
 import { POINTING, gestureOnShot } from "../src/main/gesture.js";
 import { answerSpace, inSpace } from "../src/main/prompt.js";
 import { sculpt as idolSculpt } from "../src/main/idol.js";
@@ -134,6 +134,11 @@ async function ask(tabId, t, { question, pointer, gesture, view }) {
     const tab = await chrome.tabs.get(tabId);
     let shot = await capture(t, tab);
     if (id !== t.askSeq) return;
+    if (t.clean) {
+      b64(await t.clean.convertToBlob({ type: "image/jpeg", quality: 0.72 }))
+        .then((cleanB64) => id === t.askSeq && send(t, "answer:shot", { jpeg: cleanB64.toString(), w: shot.imageWidth, h: shot.imageHeight }))
+        .catch(() => {});
+    }
     shot = await withPointer(shot, question, pointer, gesture, view);
     const space = answerSpace(t.provider.model, shot); // Gemini models answer on a 0-1000 grid
     send(t, "answer:space", space);
@@ -409,6 +414,24 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
   if (msg?.type === "login") {
     appCall({ type: "login", account: msg.account }).then((r) => reply(r.type === "error" ? { error: r.message } : r));
+    return true;
+  }
+  if (msg?.type === "list-models") {
+    (async () => {
+      const s = await settings();
+      const p = msg.provider || s.provider;
+      if (ACCOUNTS[p]) {
+        const r = await appCall({ type: "models" });
+        if (r.type === "error") return reply({ models: [] });
+        const key = { chatgpt: "codex", "claude-account": "claude", "google-account": "agy" }[p];
+        return reply({ models: r[key] || [] });
+      }
+      const key = s.keys[KEY_FOR[p]];
+      if (!key) return reply({ models: [] });
+      const listFn = { claude: listClaudeModels, openai: listOpenAiModels, gemini: listGeminiModels }[p];
+      const models = listFn ? await listFn(key, clientOptions(p, s)) : [];
+      return reply({ models });
+    })().catch(() => reply({ models: [] }));
     return true;
   }
   if (msg?.type !== "test") return;

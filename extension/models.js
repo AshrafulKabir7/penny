@@ -2,13 +2,13 @@
 
 export const MODELS = {
   // With an API key, called straight from the browser.
-  claude: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
-  openai: ["gpt-6.1-terra"],
-  gemini: ["gemini-3.8-flash"],
+  claude: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-opus-4-6", "claude-sonnet-4-6", "claude-haiku-4-5"],
+  openai: ["gpt-6.1-terra", "gpt-5.4", "gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-4o", "o3", "o4-mini"],
+  gemini: ["gemini-3.8-flash", "gemini-3.5-pro", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
   // With an account signed in through the Penny app ("default" is the ChatGPT plan's own model).
-  chatgpt: ["default"],
-  "claude-account": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
-  "google-account": ["gemini-3.8-flash-low", "gemini-3.8-flash-medium", "gemini-3.8-flash-high"],
+  chatgpt: ["default", "gpt-5.4", "gpt-5.3-codex", "gpt-5.2-codex", "gpt-5", "o3", "o4-mini"],
+  "claude-account": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-opus-4-6", "claude-sonnet-4-6"],
+  "google-account": ["gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-carbon-medium", "gemini-4-hydrogen-medium", "claude-sonnet-5-5-medium"],
 };
 
 /** Which saved key each API-key provider uses. */

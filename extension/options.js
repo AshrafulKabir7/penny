@@ -10,9 +10,37 @@ let s = null;
 const save = (patch) => chrome.storage.local.set(patch);
 const hint = (key) => (key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-4)}` : "saved");
 
+const liveModels = {}; // provider -> [{ id, name }]
+
+function fillModelList(provider) {
+  const seen = new Set();
+  const list = [];
+  for (const m of liveModels[provider] || []) {
+    const id = typeof m === "string" ? m : m?.id;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    list.push({ id, name: typeof m === "object" && m?.name && m.name !== id ? m.name : "" });
+  }
+  for (const id of MODELS[provider] || []) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      list.push({ id, name: "" });
+    }
+  }
+  $("#models").innerHTML = list.map((m) => `<option value="${m.id}"${m.name ? ` label="${m.name.replace(/"/g, "&quot;")}"` : ""}></option>`).join("");
+}
+
+async function fetchModelsFor(provider) {
+  const res = await chrome.runtime.sendMessage({ type: "list-models", provider }).catch(() => ({ models: [] }));
+  if (Array.isArray(res?.models) && res.models.length) {
+    liveModels[provider] = res.models;
+    if (s?.provider === provider) fillModelList(provider);
+  }
+}
+
 function render() {
   for (const r of $$("input[name=provider]")) r.checked = r.value === s.provider;
-  $("#models").innerHTML = MODELS[s.provider].map((m) => `<option value="${m}"></option>`).join("");
+  fillModelList(s.provider);
   $("#model").value = s.models[s.provider];
   $("#effort").value = s.effort;
   $("#speak").checked = s.speak;
@@ -87,7 +115,13 @@ async function refresh() {
   render();
 }
 
-for (const r of $$("input[name=provider]")) r.addEventListener("change", () => save({ provider: r.value }));
+for (const r of $$("input[name=provider]")) {
+  r.addEventListener("change", () => {
+    save({ provider: r.value });
+    fetchModelsFor(r.value);
+  });
+}
+$("#refresh-models").addEventListener("click", () => s && fetchModelsFor(s.provider));
 $("#model").addEventListener("change", (e) => {
   const model = e.target.value.trim();
   if (model) save({ models: { ...s.models, [s.provider]: model } });
@@ -134,5 +168,5 @@ chrome.commands.getAll().then((commands) => {
 });
 
 chrome.storage.onChanged.addListener(refresh);
-refresh();
+refresh().then(() => s && fetchModelsFor(s.provider));
 checkAccounts();

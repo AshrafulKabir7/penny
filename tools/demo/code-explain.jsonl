@@ -1,0 +1,15 @@
+{"op":"space","w":1600,"h":900}
+{"op":"say","text":"Let's break down this page section step by step with clearer marks and a structured explainer card."}
+{"op":"spotlight","box":[110,160,720,440]}
+{"op":"box","box":[120,170,710,245],"color":"blue","text":"Main headline"}
+{"op":"bracket","box":[120,260,710,430],"side":"right","text":"Key paragraphs","color":"purple"}
+{"op":"badge","at":[135,195],"step":1,"text":"Read title first","color":"yellow"}
+{"op":"badge","at":[135,310],"step":2,"text":"Core logic","color":"green"}
+{"op":"say","text":"The card on the right summarizes the definitions, the exact formula, and a quick before-and-after comparison."}
+{"op":"card","id":"c1","box":[960,110,1520,660],"kicker":"Structured guide","title":"Every piece builds one clear idea"}
+{"op":"def","card":"c1","term":"Spotlight","text":"Dims distractions so your eye locks onto the **active region**.","color":"yellow"}
+{"op":"formula","card":"c1","text":"I = (9V − 2V) / 350Ω = 0.02 A","caption":"Ohm's law with real numbers"}
+{"op":"code","card":"c1","text":"tokens = tensor([18, 47, 56])","caption":"Inline `code` stays crisp and readable"}
+{"op":"bullets","card":"c1","items":["**Numbered badges** match card steps","Collision-free labels never pile up"]}
+{"op":"compare","card":"c1","left":{"title":"Before","color":"pink","items":["Loose boxes","Plain text only"]},"right":{"title":"After","color":"green","items":["Snapped marks","Defs, formulas & code"]}}
+{"op":"say","text":"You can drag this card anywhere on screen, or press Escape to clear everything."}

@@ -19,8 +19,11 @@ const DEFAULTS = {
   hideFromCapture: false,
   whisperModel: "base",
   python: "",
+  claudeModel: "claude-sonnet-5-5", // last model picked for Claude API / Claude account
   openaiModel: "gpt-6.1-terra", // the model used with the user's own OpenAI key (Accounts)
+  codexModel: "default", // the model used with the user's ChatGPT account via Codex
   geminiModel: "gemini-3.8-flash", // the model used with the user's own Gemini key (Accounts)
+  googleModel: "gemini-4-neon-low", // the model used with the user's Google account via Antigravity
   idolSpace: "", // the Hugging Face Space that sculpts 3D from pictures; empty = speridlabs/idol
   devServer: false,
   devPort: 8791,

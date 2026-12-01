@@ -130,4 +130,37 @@ async function testGeminiKey(key, model, clientOptions = {}) {
   return res.text || "ok";
 }
 
-module.exports = { GeminiApiProvider, testGeminiKey };
+const GEMINI_DEFAULTS = [
+  { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash" },
+  { id: "gemini-3.5-pro", name: "Gemini 3.5 Pro" },
+  { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
+  { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
+  { id: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash-Lite" },
+];
+
+const GEMINI_SKIP_RE = /(embedding|imagen|veo|aqa|tts|audio|live|robotics|learnlm|gemma)/i;
+
+/** Lists Gemini models available to the user's Gemini API key. Falls back to GEMINI_DEFAULTS on error. */
+async function listGeminiModels(key, clientOptions = {}) {
+  const env = globalThis.process?.env ?? {};
+  const apiKey = key || env.GEMINI_API_KEY || env.GOOGLE_API_KEY;
+  if (!apiKey) return GEMINI_DEFAULTS;
+  try {
+    const ai = new GoogleGenAI({ apiKey, ...clientOptions });
+    const out = [];
+    const seen = new Set();
+    const pager = await ai.models.list({ config: { pageSize: 100 } });
+    for await (const m of pager) {
+      const id = String(m?.name || "").replace(/^models\//, "");
+      if (!id || !/^gemini-/i.test(id) || GEMINI_SKIP_RE.test(id) || seen.has(id)) continue;
+      if (Array.isArray(m.supportedActions) && m.supportedActions.length && !m.supportedActions.includes("generateContent")) continue;
+      seen.add(id);
+      out.push({ id, name: m.displayName || id });
+    }
+    return out.length ? out : GEMINI_DEFAULTS;
+  } catch {
+    return GEMINI_DEFAULTS;
+  }
+}
+
+module.exports = { GeminiApiProvider, testGeminiKey, listGeminiModels, GEMINI_DEFAULTS };

@@ -80,7 +80,8 @@
         gap: 8px;
         margin-top: 8px;
       }
-      input {
+      input,
+      select {
         flex: 1;
         min-width: 0;
         padding: 7px 10px;
@@ -90,7 +91,8 @@
         color: var(--text);
         font: inherit;
       }
-      input:focus {
+      input:focus,
+      select:focus {
         outline: none;
         border-color: #4a4a52;
       }
@@ -174,10 +176,10 @@
           <a data-link="https://console.anthropic.com/settings/keys">Get a key</a>
         </div>
         <div class="row">
-          <span class="label">Use</span>
-          <button data-use="claude:claude-opus-5-5">Opus 5.5</button>
-          <button data-use="claude:claude-sonnet-5-5">Sonnet 5.5</button>
-          <button data-use="claude:claude-haiku-5-5">Haiku 5.5</button>
+          <span class="label">Model</span>
+          <input data-model-input="claude" list="list-claude" spellcheck="false" style="flex: 1 1 200px" placeholder="Pick or type any Claude model" />
+          <datalist id="list-claude"></datalist>
+          <button data-use-provider="claude">Use Claude</button>
         </div>
         <div class="msg" data-msg></div>
       </section>
@@ -196,18 +198,24 @@
         </div>
         <div class="row">
           <span class="label">Model</span>
-          <input data-openai-model spellcheck="false" style="flex: 0 1 180px" />
-          <button data-use-openai>Use OpenAI</button>
+          <input data-model-input="openai" list="list-openai" spellcheck="false" style="flex: 1 1 200px" placeholder="Pick or type any OpenAI model" />
+          <datalist id="list-openai"></datalist>
+          <button data-use-provider="openai">Use OpenAI</button>
         </div>
         <div class="msg" data-msg></div>
       </section>
 
       <section data-provider="codex">
         <h2>ChatGPT account <span class="chip" data-chip>Checking…</span></h2>
-        <p class="sub">Uses OpenAI's Codex app with your ChatGPT plan. You sign in in your browser, so Penny never sees your password. Drawing starts once the whole answer is ready, so it's slower than the others.</p>
+        <p class="sub">Uses OpenAI's Codex app with your ChatGPT plan. You sign in in your browser, so Penny never sees your password. Pick any model your plan supports (or <code>default</code>).</p>
         <div class="row">
           <button class="primary" data-login>Sign in with ChatGPT</button>
-          <button data-use="codex:default">Use ChatGPT</button>
+        </div>
+        <div class="row">
+          <span class="label">Model</span>
+          <input data-model-input="codex" list="list-codex" spellcheck="false" style="flex: 1 1 200px" placeholder="default, gpt-5.4, o3…" />
+          <datalist id="list-codex"></datalist>
+          <button data-use-provider="codex">Use ChatGPT</button>
         </div>
         <div class="msg" data-msg></div>
       </section>
@@ -226,19 +234,25 @@
         </div>
         <div class="row">
           <span class="label">Model</span>
-          <input data-gemini-model spellcheck="false" style="flex: 0 1 180px" />
-          <button data-use-gemini>Use Gemini</button>
+          <input data-model-input="gemini" list="list-gemini" spellcheck="false" style="flex: 1 1 200px" placeholder="Pick or type any Gemini model" />
+          <datalist id="list-gemini"></datalist>
+          <button data-use-provider="gemini">Use Gemini</button>
         </div>
         <div class="msg" data-msg></div>
       </section>
 
       <section data-provider="google-account">
         <h2>Google account <span class="chip" data-chip>Checking…</span></h2>
-        <p class="sub">Uses Gemini through Google's Antigravity app with your Google account, so you don't need a key. Sign-in opens Antigravity in its own window.</p>
+        <p class="sub">Uses Google's Antigravity app with your Google account, so you don't need a key. All models available to your Google account appear below.</p>
         <div class="row">
           <button class="primary" data-google-login>Sign in with Google</button>
-          <button data-use="agy:gemini-3.8-flash-low">Gemini Flash</button>
-          <button data-use="agy:gemini-3.8-flash-high">Gemini Flash (deeper)</button>
+          <button data-refresh-models>Refresh models</button>
+        </div>
+        <div class="row">
+          <span class="label">Model</span>
+          <input data-model-input="agy" list="list-agy" spellcheck="false" style="flex: 1 1 200px" placeholder="Pick any Antigravity model" />
+          <datalist id="list-agy"></datalist>
+          <button data-use-provider="agy">Use Google</button>
         </div>
         <div class="msg" data-msg></div>
       </section>
@@ -296,8 +310,28 @@
         codexChip.className = `chip ${s.codex === "signed-in" ? "ok" : ""}`;
         $("[data-login]", section("codex")).textContent = s.codex === "signed-in" ? "Sign in again" : "Sign in with ChatGPT";
         $("[data-login]", section("codex")).disabled = s.codex === "missing";
-        $("[data-openai-model]").value ||= s.openaiModel;
-        $("[data-gemini-model]").value ||= s.geminiModel;
+        const fillList = (kind, list, fallback) => {
+          const dl = $(`#list-${kind}`);
+          if (dl) {
+            dl.innerHTML = "";
+            for (const m of list || []) {
+              const opt = document.createElement("option");
+              opt.value = m.id;
+              if (m.name && m.name !== m.id) opt.label = m.name;
+              dl.appendChild(opt);
+            }
+          }
+          const inp = $(`[data-model-input="${kind}"]`);
+          if (inp && document.activeElement !== inp) {
+            const active = s.model.startsWith(`${kind}:`) ? s.model.slice(kind.length + 1) : "";
+            inp.value = active || inp.value || fallback || list?.[0]?.id || "";
+          }
+        };
+        fillList("claude", s.models?.claude, s.claudeModel);
+        fillList("openai", s.models?.openai, s.openaiModel);
+        fillList("codex", s.models?.codex, s.codexModel);
+        fillList("gemini", s.models?.gemini, s.geminiModel);
+        fillList("agy", s.models?.agy, s.googleModel);
         if (document.activeElement !== $("[data-idol-space]")) $("[data-idol-space]").value = s.idolSpace || "";
         $("[data-claude-signin]").textContent = { "signed-in": "Signed in to the Claude API", "signed-out": "", "no-cli": "First downloads Anthropic's official CLI (ant, about 13 MB) from GitHub" }[s.claude] || "";
         $("[data-claude-login]").textContent = s.claude === "no-cli" ? "Install ant and sign in with Claude" : "Sign in with Claude";
@@ -305,9 +339,7 @@
         g.textContent = { "signed-in": "Signed in", "signed-out": "Not signed in", missing: "Antigravity not installed", checking: "Checking…" }[s.google] || s.google;
         g.className = `chip ${s.google === "signed-in" ? "ok" : ""}`;
         $("[data-google-login]").disabled = s.google === "missing";
-        $("[data-use-gemini]").classList.toggle("current", s.model.startsWith("gemini:"));
-        for (const b of $$("[data-use]")) b.classList.toggle("current", b.dataset.use === s.model);
-        $("[data-use-openai]").classList.toggle("current", s.model.startsWith("openai:"));
+        for (const b of $$("[data-use-provider]")) b.classList.toggle("current", s.model.startsWith(`${b.dataset.useProvider}:`));
         $("[data-current]").textContent = s.modelName;
       }
 
@@ -366,24 +398,27 @@
         const res = await window.accounts.googleLogin();
         say("google-account", res.error || "Sign in in the Antigravity window, then come back here.", res.error ? "bad" : "");
       };
-      $("[data-use-gemini]").onclick = async () => {
-        const res = await window.accounts.use(`gemini:${$("[data-gemini-model]").value.trim()}`);
-        if (res.error) return say("google", res.error, "bad");
-        render(res.state);
+      $("[data-refresh-models]").onclick = async () => {
+        say("google-account", "Refreshing available models across your accounts…");
+        const res = await window.accounts.refreshModels();
+        if (res.state) render(res.state);
+        const count = res.state?.models?.agy?.length || 0;
+        say("google-account", count ? `Loaded ${count} Antigravity models.` : "Refreshed model lists.", "ok");
       };
-
-      for (const b of $$("[data-use]")) {
-        b.onclick = async () => {
-          const res = await window.accounts.use(b.dataset.use);
+      const SECTION_FOR = { claude: "anthropic", openai: "openai", codex: "codex", gemini: "google", agy: "google-account" };
+      for (const b of $$("[data-use-provider]")) {
+        const kind = b.dataset.useProvider;
+        const inp = $(`[data-model-input="${kind}"]`);
+        const apply = async () => {
+          const model = inp.value.trim();
+          const res = await window.accounts.use(`${kind}:${model}`);
+          if (res.error) return say(SECTION_FOR[kind], res.error, "bad");
           if (res.state) render(res.state);
+          say(SECTION_FOR[kind], `Now using ${model}.`, "ok");
         };
+        b.onclick = apply;
+        inp.onkeydown = (e) => e.key === "Enter" && apply();
       }
-      $("[data-use-openai]").onclick = async () => {
-        const model = $("[data-openai-model]").value.trim();
-        const res = await window.accounts.use(`openai:${model}`);
-        if (res.error) return say("openai", res.error, "bad");
-        render(res.state);
-      };
       for (const a of $$("[data-link]")) a.onclick = () => window.accounts.open(a.dataset.link);
 
       // The model can also change from the tray, and the ChatGPT sign-in can finish in another window.

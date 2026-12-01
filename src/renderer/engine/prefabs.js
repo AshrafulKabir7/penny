@@ -279,7 +279,259 @@ function table(op, make) {
   return g;
 }
 
-export const PREFABS = { person, human: person, figure: person, skateboard, car, rocket, wheel, gear, spring, floor, ground: floor, table, desk: table };
+/** A cylindrical battery standing upright on y = 0. Size: [height]. */
+function battery(op, make) {
+  const H = num(op.size?.[0] ?? op.size, 1.4);
+  const g = new THREE.Group();
+  const s = new THREE.Group();
+  s.scale.setScalar(H / 1.4);
+  g.add(s);
+  const body = make(op.color || "#2e3640", "matte");
+  const top = make("#d49b2a", "copper");
+  const metal = make("#cfd6de", "chrome");
+  s.add(mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.92, 32), body, { y: 0.46 }));
+  s.add(mesh(new THREE.CylinderGeometry(0.322, 0.322, 0.36, 32), top, { y: 1.1 }));
+  s.add(mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 24), metal, { y: 1.34 }));
+  s.add(mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 32), metal, { y: 0.02 }));
+  return g;
+}
+
+/** A light bulb standing upright on y = 0. Size: [height]. */
+function bulb(op, make) {
+  const H = num(op.size?.[0] ?? op.size, 1.4);
+  const g = new THREE.Group();
+  const s = new THREE.Group();
+  s.scale.setScalar(H / 1.4);
+  g.add(s);
+  const base = make("#c4cbd4", "metal");
+  const glass = make("#fffbe6", "glass");
+  const filament = make(op.color || "#ffd23f", "glow");
+  s.add(mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.34, 24), base, { y: 0.19 }));
+  s.add(mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.06, 20), make("#2b2f36", "matte"), { y: 0.03 }));
+  s.add(mesh(new THREE.SphereGeometry(0.38, 28, 20), glass, { y: 0.92, edges: false }));
+  s.add(mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.28, 24), glass, { y: 0.5, edges: false }));
+  s.add(mesh(new THREE.TorusGeometry(0.11, 0.02, 10, 24, Math.PI), filament, { y: 0.92, edges: false }));
+  for (const x of [-0.11, 0.11]) s.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 8), base, { x, y: 0.72, edges: false }));
+  return g;
+}
+
+/** A horseshoe magnet standing on y = 0. Size: [height]. */
+function magnet(op, make) {
+  const H = num(op.size?.[0] ?? op.size, 1.5);
+  const g = new THREE.Group();
+  const s = new THREE.Group();
+  s.scale.setScalar(H / 1.5);
+  g.add(s);
+  const red = make("#d94848", "metal");
+  const blue = make("#3b7ddd", "metal");
+  const tip = make("#dce1e7", "chrome");
+  s.add(mesh(new THREE.TorusGeometry(0.45, 0.14, 16, 36, Math.PI), red, { y: 0.9, edges: false }));
+  s.add(mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.68, 20), red, { x: -0.45, y: 0.56 }));
+  s.add(mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.68, 20), blue, { x: 0.45, y: 0.56 }));
+  s.add(mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.22, 20), tip, { x: -0.45, y: 0.11 }));
+  s.add(mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.22, 20), tip, { x: 0.45, y: 0.11 }));
+  return g;
+}
+
+/** A grooved pulley wheel in a bracket, facing along z. Size: [radius]. */
+function pulley(op, make) {
+  const R = num(op.size?.[0] ?? op.size, 0.6);
+  const g = new THREE.Group();
+  const wheelMat = make(op.color || "#c7a03c", "metal");
+  const frameMat = make("#4a515d", "metal");
+  g.add(mesh(new THREE.CylinderGeometry(R, R, R * 0.26, 32), wheelMat, { rx: 90 * DEG }));
+  g.add(mesh(new THREE.TorusGeometry(R * 0.96, R * 0.08, 12, 36), frameMat, { edges: false }));
+  g.add(mesh(new THREE.CylinderGeometry(R * 0.16, R * 0.16, R * 0.48, 20), frameMat, { rx: 90 * DEG }));
+  g.add(mesh(rbox(R * 0.24, R * 1.3, R * 0.42, R * 0.04), frameMat, { y: R * 0.55 }));
+  return g;
+}
+
+/** A lever (triangular fulcrum + beam) standing on y = 0. Size: [length, tiltDeg]. */
+function lever(op, make) {
+  const s = Array.isArray(op.size) ? op.size : [op.size];
+  const L = num(s[0], 3.2);
+  const tilt = Number.isFinite(Number(s[1])) ? Number(s[1]) : 10;
+  const g = new THREE.Group();
+  const tri = new THREE.Shape([new THREE.Vector2(-0.35, 0), new THREE.Vector2(0.35, 0), new THREE.Vector2(0, 0.6)]);
+  const fulcrumGeo = new THREE.ExtrudeGeometry(tri, { depth: 0.5, bevelEnabled: false });
+  fulcrumGeo.translate(0, 0, -0.25);
+  g.add(mesh(fulcrumGeo, make("#596270", "metal")));
+  const beam = new THREE.Group();
+  beam.position.y = 0.62;
+  beam.rotation.z = tilt * DEG;
+  beam.add(mesh(rbox(L, 0.12, 0.45, 0.03), make(op.color || "#c78b4e", "wood")));
+  g.add(beam);
+  return g;
+}
+
+/** A wooden crate standing on y = 0. Size: [side] or [w, h, d]. */
+function crate(op, make) {
+  const s = Array.isArray(op.size) ? op.size : [op.size];
+  const w = num(s[0], 1);
+  const h = num(s[1], w);
+  const d = num(s[2], w);
+  const wood = make(op.color || "#c28e54", "wood");
+  const trim = make("#9b6c39", "wood");
+  const g = new THREE.Group();
+  g.add(mesh(rbox(w * 0.94, h * 0.94, d * 0.94, Math.min(w, h, d) * 0.04), wood, { y: h / 2 }));
+  const t = Math.min(w, h, d) * 0.08;
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.BoxGeometry(t, h, d), trim, { x: sx * (w - t) / 2, y: h / 2 }));
+  }
+  for (const sy of [-1, 1]) {
+    g.add(mesh(new THREE.BoxGeometry(w, t, d), trim, { y: h / 2 + sy * (h - t) / 2 }));
+  }
+  return g;
+}
+
+/** A ball resting on y = 0. Size: [radius]. */
+function ball(op, make) {
+  const R = num(op.size?.[0] ?? op.size, 0.45);
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.SphereGeometry(R, 32, 24), make(op.color || "#e0604c", op.material || "rubber"), { y: R, edges: false }));
+  g.add(mesh(new THREE.TorusGeometry(R * 0.99, R * 0.035, 10, 36), make("#ffffff", "matte"), { y: R, rx: 90 * DEG, edges: false }));
+  return g;
+}
+
+/** A planet with an optional ring, centred on its origin. Size: [radius]. */
+function planet(op, make) {
+  const R = num(op.size?.[0] ?? op.size, 1);
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.SphereGeometry(R, 36, 26), make(op.color || "#4f8dd6", "matte"), { edges: false }));
+  if (op.ring !== false) {
+    const ring = mesh(new THREE.RingGeometry(R * 1.35, R * 2.05, 48), make("#d9c28f", "matte"), { rx: 72 * DEG, edges: false });
+    ring.material.side = THREE.DoubleSide;
+    ring.material.transparent = true;
+    ring.material.opacity = 0.72;
+    g.add(ring);
+  }
+  return g;
+}
+
+/** A stylized atom with nucleus and 3 electron orbits. Size: [radius]. */
+function atom(op, make) {
+  const R = num(op.size?.[0] ?? op.size, 1.2);
+  const g = new THREE.Group();
+  const nuc = make(op.color || "#e05a6d", "glow");
+  const orbitMat = make("#7aa8f5", "metal");
+  const eMat = make("#ffd23f", "glow");
+  g.add(mesh(new THREE.SphereGeometry(R * 0.24, 24, 18), nuc, { edges: false }));
+  for (let i = 0; i < 3; i++) {
+    const holder = new THREE.Group();
+    holder.rotation.set(60 * DEG, i * 60 * DEG, 0);
+    holder.add(mesh(new THREE.TorusGeometry(R, R * 0.025, 10, 48), orbitMat, { edges: false }));
+    holder.add(mesh(new THREE.SphereGeometry(R * 0.09, 14, 12), eMat, { x: R, edges: false }));
+    g.add(holder);
+  }
+  return g;
+}
+
+/** A simple electric motor with cut-away glass casing, copper coils and rotor shaft along x. Size: [length]. */
+function motor(op, make) {
+  const L = num(op.size?.[0] ?? op.size, 2.4);
+  const g = new THREE.Group();
+  const s = new THREE.Group();
+  s.scale.setScalar(L / 2.4);
+  g.add(s);
+  const shell = make("#8fb4ec", "glass");
+  const copper = make("#cf7a3a", "copper");
+  const shaft = make("#c5ccd4", "chrome");
+  const iron = make("#5a6270", "metal");
+  s.add(mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.5, 32, 1, true), shell, { y: 0.7, rz: 90 * DEG, edges: false }));
+  s.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.4, 20), shaft, { y: 0.7, rz: 90 * DEG }));
+  s.add(mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.9, 24), iron, { y: 0.7, rz: 90 * DEG }));
+  for (const a of [0, 90, 180, 270]) {
+    const rad = a * DEG;
+    s.add(mesh(rbox(0.85, 0.18, 0.24, 0.05), copper, { y: 0.7 + Math.cos(rad) * 0.42, z: Math.sin(rad) * 0.42, rx: rad }));
+  }
+  s.add(mesh(rbox(1.2, 0.14, 0.9, 0.04), iron, { y: 0.07 }));
+  return g;
+}
+
+/** A pipe valve along x with a red handwheel on top. Size: [length]. */
+function valve(op, make) {
+  const L = num(op.size?.[0] ?? op.size, 1.8);
+  const g = new THREE.Group();
+  const s = new THREE.Group();
+  s.scale.setScalar(L / 1.8);
+  g.add(s);
+  const pipe = make("#7b8594", "metal");
+  const wheelMat = make(op.color || "#d94848", "metal");
+  s.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.8, 24), pipe, { y: 0.32, rz: 90 * DEG }));
+  s.add(mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.45, 24), pipe, { y: 0.32, rz: 90 * DEG }));
+  s.add(mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.65, 16), pipe, { y: 0.72 }));
+  s.add(mesh(new THREE.TorusGeometry(0.34, 0.055, 12, 32), wheelMat, { y: 1.05, rx: 90 * DEG, edges: false }));
+  for (let i = 0; i < 4; i++) s.add(mesh(new THREE.BoxGeometry(0.64, 0.04, 0.04), wheelMat, { y: 1.05, ry: i * 45 * DEG }));
+  return g;
+}
+
+/** A stylized tree standing on y = 0. Size: [height]. */
+function tree(op, make) {
+  const H = num(op.size?.[0] ?? op.size, 2.8);
+  const g = new THREE.Group();
+  const s = new THREE.Group();
+  s.scale.setScalar(H / 2.8);
+  g.add(s);
+  s.add(mesh(new THREE.CylinderGeometry(0.12, 0.18, 1.1, 16), make("#7c5335", "wood"), { y: 0.55 }));
+  const leaf = make(op.color || "#4fae64", "matte");
+  s.add(mesh(new THREE.ConeGeometry(0.75, 1.2, 20), leaf, { y: 1.45, edges: false }));
+  s.add(mesh(new THREE.ConeGeometry(0.58, 1.05, 20), leaf, { y: 2.05, edges: false }));
+  s.add(mesh(new THREE.ConeGeometry(0.38, 0.8, 20), leaf, { y: 2.55, edges: false }));
+  return g;
+}
+
+/** A small house standing on y = 0. Size: [width]. */
+function house(op, make) {
+  const W = num(op.size?.[0] ?? op.size, 2.2);
+  const g = new THREE.Group();
+  const s = new THREE.Group();
+  s.scale.setScalar(W / 2.2);
+  g.add(s);
+  const wall = make(op.color || "#f0e8d8", "ceramic");
+  const roof = make("#c75446", "matte");
+  const door = make("#7c5335", "wood");
+  const win = make("#88c4ff", "glass");
+  s.add(mesh(rbox(2.0, 1.3, 1.6, 0.04), wall, { y: 0.65 }));
+  const roofShape = new THREE.Shape([new THREE.Vector2(-1.15, 0), new THREE.Vector2(1.15, 0), new THREE.Vector2(0, 0.82)]);
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 1.8, bevelEnabled: false });
+  roofGeo.translate(0, 0, -0.9);
+  s.add(mesh(roofGeo, roof, { y: 1.28 }));
+  s.add(mesh(rbox(0.36, 0.68, 0.06, 0.015), door, { x: 0, y: 0.34, z: 0.8 }));
+  for (const x of [-0.58, 0.58]) s.add(mesh(rbox(0.34, 0.34, 0.06, 0.015), win, { x, y: 0.78, z: 0.8, edges: false }));
+  return g;
+}
+
+export const PREFABS = {
+  person,
+  human: person,
+  figure: person,
+  skateboard,
+  car,
+  rocket,
+  wheel,
+  gear,
+  spring,
+  floor,
+  ground: floor,
+  table,
+  desk: table,
+  battery,
+  cell: battery,
+  bulb,
+  lamp: bulb,
+  magnet,
+  pulley,
+  lever,
+  seesaw: lever,
+  crate,
+  ball,
+  planet,
+  atom,
+  motor,
+  valve,
+  tree,
+  house,
+};
 
 /** Prefabs whose round axis points along z rather than y (for "axis"). */
-export const Z_AXIS = new Set(["wheel", "gear", "torus", "ring"]);
+export const Z_AXIS = new Set(["wheel", "gear", "torus", "ring", "pulley"]);

@@ -104,7 +104,9 @@ svg.marks {
 .note.out,
 .tag.out,
 .mark-label.out,
-.highlight.out {
+.highlight.out,
+.badge-tag.out,
+.spotlight.out {
   opacity: 0 !important;
   transition: opacity 300ms ease;
 }
@@ -231,9 +233,27 @@ svg.marks {
 }
 .card-text {
   font-size: 17px;
-  line-height: 1.35;
+  line-height: 1.38;
   opacity: 0;
   transition: opacity 350ms;
+}
+.card-text strong,
+.def-desc strong,
+.card-bullets strong,
+.compare-item strong {
+  font-weight: 700;
+  color: #171512;
+}
+.card-text code,
+.def-desc code,
+.card-bullets code,
+.compare-item code,
+.formula-cap code {
+  font: 600 13.5px/1.2 Consolas, "Cascadia Code", monospace;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(60, 50, 30, 0.08);
+  color: #2c3e6b;
 }
 .card-text.small {
   font-size: 14px;
@@ -241,6 +261,118 @@ svg.marks {
 }
 .card-text.in {
   opacity: 1;
+}
+.card-def {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  opacity: 0;
+  transition: opacity 280ms;
+}
+.card-def.in {
+  opacity: 1;
+}
+.def-term {
+  flex: none;
+  padding: 2px 9px 1px;
+  border: 1.4px solid;
+  border-radius: 6px;
+  font: 700 15px/1.25 var(--hand);
+  white-space: nowrap;
+}
+.def-desc {
+  font-size: 16px;
+  line-height: 1.35;
+}
+.card-bullets {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.card-bullets li {
+  font-size: 16px;
+  line-height: 1.35;
+  opacity: 0;
+  transition: opacity 240ms;
+}
+.card-bullets li.in {
+  opacity: 1;
+}
+.card-bullets li::marker {
+  color: #d9a521;
+}
+.card-formula {
+  padding: 8px 12px;
+  border-left: 3.5px solid #d9a521;
+  border-radius: 0 8px 8px 0;
+  background: rgba(255, 243, 184, 0.45);
+  opacity: 0;
+  transition: opacity 280ms;
+}
+.card-formula.in {
+  opacity: 1;
+}
+.formula-eq {
+  font: 700 18px/1.3 var(--hand);
+  color: #241f14;
+}
+.formula-cap {
+  font-size: 13.5px;
+  color: #6f6a5f;
+  margin-top: 2px;
+}
+.card-code {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #23252a;
+  color: #f4f1ea;
+  opacity: 0;
+  transition: opacity 280ms;
+}
+.card-code.in {
+  opacity: 1;
+}
+.card-code > code {
+  display: block;
+  font: 13.5px/1.4 Consolas, "Cascadia Code", monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.card-code .formula-cap {
+  color: #b5b1a7;
+  margin-top: 5px;
+}
+.card-code .formula-cap code {
+  display: inline;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffd23f;
+  padding: 1px 5px;
+}
+.card-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  opacity: 0;
+  transition: opacity 280ms;
+}
+.card-compare.in {
+  opacity: 1;
+}
+.compare-col {
+  padding: 8px 10px;
+  border: 1.4px solid;
+  border-radius: 9px;
+}
+.compare-title {
+  font: 700 15px/1.2 var(--hand);
+  margin-bottom: 4px;
+}
+.compare-item {
+  font-size: 14.5px;
+  line-height: 1.3;
+  margin-top: 3px;
 }
 .chart {
   opacity: 0;
@@ -317,6 +449,48 @@ svg.marks {
   opacity: 1;
   transform: rotate(var(--tilt, -2deg));
 }
+.badge-tag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 220ms ease, transform 280ms cubic-bezier(0.2, 0.9, 0.3, 1.35);
+}
+.badge-tag.in {
+  opacity: 1;
+  transform: none;
+}
+.badge-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid;
+  font: 700 15px/1 var(--hand);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+}
+.badge-text {
+  padding: 2px 9px 1px;
+  border: 1.5px solid;
+  border-radius: 6px;
+  font: 15px/1.2 var(--hand);
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+}
+.spotlight {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+.spotlight.in {
+  opacity: 1;
+}
 
 /* ---------------------------------------------------------------- 3D */
 
@@ -359,12 +533,79 @@ svg.marks {
   overflow: visible;
   pointer-events: none;
 }
-.scene-lines line {
+.scene-lines line,
+.scene-lines polyline {
   stroke: #232323;
-  stroke-width: 1.3;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .scene-lines circle {
   fill: #232323;
+}
+.tag-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.12);
+  font: 700 12px/1 var(--ui);
+  vertical-align: 1px;
+}
+.scene-tools {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  z-index: 4;
+}
+.scene3d:hover .scene-tools {
+  opacity: 1;
+}
+.scene-tools button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(60, 50, 30, 0.14);
+  border-radius: 7px;
+  background: rgba(255, 253, 248, 0.92);
+  color: #46423a;
+  font: 600 14px/1 var(--ui);
+  cursor: pointer;
+}
+.scene-tools button:hover {
+  background: #fff;
+  color: #171512;
+}
+.scene-tools button.on {
+  background: #ffd23f;
+  border-color: #c9a227;
+  color: #1a1a1a;
+}
+.scene-caption {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 10px;
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: rgba(251, 248, 241, 0.92);
+  border: 1px solid rgba(60, 50, 30, 0.12);
+  font: 15px/1.3 var(--hand);
+  color: var(--ink);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.scene-caption.on {
+  opacity: 1;
 }
 
 /* ---------------------------------------------------------------- status pill and captions */
@@ -440,15 +681,18 @@ svg.marks {
 .caption-line {
   position: fixed;
   left: 50%;
-  bottom: 70px;
+  bottom: 64px;
   z-index: 55;
-  max-width: 62vw;
-  padding: 8px 18px;
-  border-radius: 12px;
-  background: rgba(14, 14, 16, 0.78);
+  max-width: 64vw;
+  padding: 9px 20px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(14, 14, 18, 0.84);
+  backdrop-filter: blur(8px);
   color: #fff;
-  font: 500 17px/1.35 var(--ui);
+  font: 500 17.5px/1.38 var(--ui);
   text-align: center;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
   transform: translateX(-50%);
   opacity: 0;
   transition: opacity 250ms;

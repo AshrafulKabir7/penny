@@ -155,4 +155,45 @@ class CodexProvider {
   }
 }
 
-module.exports = { CodexProvider, codexStatus, codexLogin, findCodex };
+const CODEX_DEFAULTS = [
+  { id: "default", name: "ChatGPT default (your plan's default)" },
+  { id: "gpt-5.4", name: "GPT-5.4" },
+  { id: "gpt-5.3-codex", name: "GPT-5.3 Codex" },
+  { id: "gpt-5.2-codex", name: "GPT-5.2 Codex" },
+  { id: "gpt-5.1-codex", name: "GPT-5.1 Codex" },
+  { id: "gpt-5", name: "GPT-5" },
+  { id: "gpt-5-mini", name: "GPT-5 Mini" },
+  { id: "o3", name: "o3" },
+  { id: "o4-mini", name: "o4-mini" },
+];
+
+/** Models the user can pick with their ChatGPT/Codex sign-in (reads Codex's own cache if present, plus defaults). */
+function listCodexModels() {
+  const seen = new Set();
+  const out = [];
+  const add = (id, name) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, name: name || id });
+  };
+  add("default", "ChatGPT default (your plan's default)");
+  // Codex CLI caches available models in ~/.codex/models_cache.json on newer builds.
+  try {
+    const { readFileSync } = require("node:fs");
+    const home = process.env.USERPROFILE || process.env.HOME || "";
+    const cacheFile = join(home, ".codex", "models_cache.json");
+    if (existsSync(cacheFile)) {
+      const data = JSON.parse(readFileSync(cacheFile, "utf8"));
+      const list = Array.isArray(data?.models) ? data.models : Array.isArray(data) ? data : [];
+      for (const m of list) {
+        const id = typeof m === "string" ? m : m?.slug || m?.id || m?.name;
+        const label = typeof m === "object" ? m?.display_name || m?.name || id : id;
+        if (id) add(id, label);
+      }
+    }
+  } catch {}
+  for (const m of CODEX_DEFAULTS) add(m.id, m.name);
+  return out;
+}
+
+module.exports = { CodexProvider, codexStatus, codexLogin, findCodex, listCodexModels, CODEX_DEFAULTS };

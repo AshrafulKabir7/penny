@@ -12,7 +12,7 @@
 
 const { appendFileSync, mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
-const { createProvider } = require("../main/providers");
+const { createProvider, listAgyModels, listClaudeModels, listCodexModels } = require("../main/providers");
 const { codexStatus, codexLogin } = require("../main/providers/codex");
 const { claudeSignInStatus, claudeSignIn, googleAccountStatus, googleSignIn } = require("../main/signin");
 
@@ -65,6 +65,14 @@ async function handle(msg) {
   if (type === "status") {
     const [chatgpt, google] = await Promise.all([codexStatus(), googleAccountStatus()]);
     return send({ id, chatgpt, claude: claudeSignInStatus(), google });
+  }
+  if (type === "models") {
+    const claudeSignedIn = claudeSignInStatus() === "signed-in";
+    const [agy, claude] = await Promise.all([
+      listAgyModels().catch(() => []),
+      claudeSignedIn ? listClaudeModels(null).catch(() => []) : Promise.resolve([]),
+    ]);
+    return send({ id, agy, codex: listCodexModels(), claude });
   }
   if (type === "login") {
     const login = { chatgpt: codexLogin, claude: () => claudeSignIn({ log }), google: googleSignIn }[msg.account];

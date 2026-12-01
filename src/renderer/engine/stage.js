@@ -6,11 +6,37 @@
 import { Card } from "./card.js";
 import * as marks from "./marks.js";
 import { Pen, svgEl } from "./sketch.js";
+import { ShotAnalyzer } from "./snap.js";
 
 const SNAP_PX = 110;
 
-const ALIASES = { speak: "say", narrate: "say", voice: "say", ellipse: "circle", loop: "circle", line: "arrow", sticky: "note",
-  tag3d: "tag", mesh: "part", object: "part", model: "scene", scene3d: "scene", camera: "focus", pause: "wait", marker: "highlight" };
+const ALIASES = {
+  speak: "say",
+  narrate: "say",
+  voice: "say",
+  ellipse: "circle",
+  loop: "circle",
+  rect: "box",
+  frame: "box",
+  brace: "bracket",
+  callout: "badge",
+  dim: "spotlight",
+  line: "arrow",
+  sticky: "note",
+  tag3d: "tag",
+  mesh: "part",
+  object: "part",
+  model: "scene",
+  scene3d: "scene",
+  camera: "focus",
+  pulse: "highlight",
+  dimension: "measure",
+  pause: "wait",
+  marker: "highlight",
+  definition: "def",
+  list: "bullets",
+  equation: "formula",
+};
 
 export class Stage {
   constructor(root, { speaker, onInteractive = () => {}, onVisuals = () => {}, onCaption = () => {}, onSculpt = null }) {
@@ -38,8 +64,21 @@ export class Stage {
     this.interactive = false;
     this.pointerDown = false;
     this.space = { w: 1000, h: 1000 };
+    this.shot = new ShotAnalyzer();
     this._loop();
     this._trackHover();
+  }
+
+  /** Supplies the clean screenshot so marks can snap tightly to real content and cards avoid busy areas. */
+  setShot(info) {
+    if (!info) return this.shot.clear();
+    if (info.jpeg) this.shot.setBase64(info.jpeg);
+    else if (info.url) this.shot.setUrl(info.url);
+  }
+
+  findEmptyCardSpot(prefX, prefY, w, h) {
+    const avoid = [...this.layer.querySelectorAll(".card, .scene3d, .screen-tag, .badge-tag, .highlight")].map((el) => el.getBoundingClientRect());
+    return this.shot.findEmptySpot(prefX, prefY, w, h, avoid, window.innerWidth, window.innerHeight, 140);
   }
 
   // ------------------------------------------------------------ coordinates
@@ -81,18 +120,19 @@ export class Stage {
     const pt = this.point(p, fallback);
     const ptr = this.pointerPx;
     if (ptr && p !== "pointer" && Math.hypot(pt[0] - ptr[0], pt[1] - ptr[1]) < SNAP_PX) return ptr;
-    return pt;
+    return this.shot.snapAnchor(pt, window.innerWidth, window.innerHeight);
   }
 
   markBox(b, fallback) {
     let [x0, y0, x1, y1] = this.box(b, fallback);
     const ptr = this.pointerPx;
-    if (!ptr || b === "pointer") return [x0, y0, x1, y1];
-    const [px, py] = ptr;
-    const dx = px < x0 ? px - x0 - 8 : px > x1 ? px - x1 + 8 : 0;
-    const dy = py < y0 ? py - y0 - 8 : py > y1 ? py - y1 + 8 : 0;
-    if ((dx || dy) && Math.hypot(dx, dy) < SNAP_PX) [x0, y0, x1, y1] = [x0 + dx, y0 + dy, x1 + dx, y1 + dy];
-    return [x0, y0, x1, y1];
+    if (ptr && b !== "pointer") {
+      const [px, py] = ptr;
+      const dx = px < x0 ? px - x0 - 8 : px > x1 ? px - x1 + 8 : 0;
+      const dy = py < y0 ? py - y0 - 8 : py > y1 ? py - y1 + 8 : 0;
+      if ((dx || dy) && Math.hypot(dx, dy) < SNAP_PX) [x0, y0, x1, y1] = [x0 + dx, y0 + dy, x1 + dx, y1 + dy];
+    }
+    return b === "pointer" ? [x0, y0, x1, y1] : this.shot.tightenBox([x0, y0, x1, y1], window.innerWidth, window.innerHeight);
   }
 
   // ------------------------------------------------------------ queue
@@ -166,12 +206,22 @@ export class Stage {
         return this.clear();
       case "circle":
       case "underline":
-      case "highlight":
       case "arrow":
       case "label":
       case "point":
       case "note":
+      case "box":
+      case "bracket":
+      case "badge":
+      case "spotlight":
         return this._keep(await marks[op.op](this, op));
+      case "highlight":
+        // "highlight" with a "scene" highlights a 3D part; otherwise it draws a 2D translucent marker on the screen.
+        if (op.scene) {
+          const scene = await this._scene(op.scene);
+          return scene.highlight(op);
+        }
+        return this._keep(await marks.highlight(this, op));
       case "card": {
         const old = this.cards.get(op.id);
         if (old) this.removeItem(old);
@@ -182,10 +232,20 @@ export class Stage {
       }
       case "row":
       case "text":
-      case "chart": {
+      case "chart":
+      case "def":
+      case "bullets":
+      case "formula":
+      case "code":
+      case "compare": {
         const card = this._cardFor(op.card);
         if (op.op === "row") return card.addRow(op);
         if (op.op === "text") return card.addText(op);
+        if (op.op === "def") return card.addDef(op);
+        if (op.op === "bullets") return card.addBullets(op);
+        if (op.op === "formula") return card.addFormula(op);
+        if (op.op === "code") return card.addCode(op);
+        if (op.op === "compare") return card.addCompare(op);
         return card.addChart(op);
       }
       case "scene":
@@ -197,7 +257,10 @@ export class Stage {
       case "move":
       case "flow":
       case "force":
-      case "focus": {
+      case "focus":
+      case "explode":
+      case "measure":
+      case "caption": {
         const scene = await this._scene(op.scene);
         if (op.op === "tag" || op.op === "move") {
           const p = scene.screenPoint(op.target);

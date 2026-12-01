@@ -7,7 +7,7 @@ const { join } = require("node:path");
 const settings = require("./settings");
 const { captureScreen, activeDisplay, markPointer } = require("./capture");
 const { PointerTracker, POINTING, toImage, gestureOnShot } = require("./pointer");
-const { createProvider, discoverModels, SUGGESTED, OWN_ACCOUNTS, parseModelId } = require("./providers");
+const { createProvider, discoverAllModels, SUGGESTED, OWN_ACCOUNTS, CLAUDE_DEFAULTS, OPENAI_DEFAULTS, CODEX_DEFAULTS, GEMINI_DEFAULTS, parseModelId } = require("./providers");
 const credentials = require("./credentials");
 const { testClaudeKey } = require("./providers/anthropic");
 const { testOpenAiKey } = require("./providers/openai");
@@ -40,7 +40,8 @@ let answering = false;
 let visualsOnScreen = false;
 let lastAnswerAt = 0;
 let answerShot = null; // the screenshot the current answer was made from, without the pointer marks (for Idol)
-let extraModels = [];
+let discovered = { claude: CLAUDE_DEFAULTS, openai: OPENAI_DEFAULTS, codex: CODEX_DEFAULTS, gemini: GEMINI_DEFAULTS, agy: [], cmd: [] };
+let modelRefresh = null;
 let wakeLoopOn = false;
 const pointer = new PointerTracker();
 let pointerAt = null; // where the user pointed while asking (screen DIP)
@@ -225,6 +226,7 @@ async function ask(question, shotPromise, pointedAt = null, gesture = null) {
     if (id !== askSeq) return;
     const space = answerSpace(provider.model, shot); // Gemini models answer on a 0-1000 grid
     answerShot = shot;
+    send("answer:shot", { jpeg: shot.jpeg.toString("base64"), w: shot.imageWidth, h: shot.imageHeight });
     shot = withPointer(shot, pointedAt, question, gesture);
     send("answer:space", space);
     send("answer:pointer", inSpace(shot, space).pointer);
@@ -511,29 +513,33 @@ function buildTray() {
   }
   tray.setToolTip(`Penny · ${hotkeyLabel(keys.talk)} to talk · ${hotkeyLabel(keys.type)} to type`);
   const modelItem = (m) => ({ label: m.name || m.id, type: "radio", checked: cfg.model === m.id, click: () => change({ model: m.id }) });
-  // Own-account models that are not set up yet say so, and picking one opens Accounts.
-  const ownItem = (m) => {
-    const ready =
-      m.needs === "codex" || m.needs === "google-account"
-        ? true
-        : !!credentials.hint(m.needs) || (m.needs === "anthropic" && claudeSignInStatus() === "signed-in");
-    return {
-      label: ready ? m.name : `${m.name}  · set up in Accounts`,
-      type: "radio",
-      checked: cfg.model === m.id,
-      click: () => {
-        change({ model: m.id });
-        if (!ready) openAccounts();
-      },
-    };
+  const providerSub = (label, prefix, list, ready) => {
+    const items = (list || []).map((m) => {
+      const id = `${prefix}:${m.id}`;
+      return {
+        label: m.name && m.name !== m.id ? `${m.name}  (${m.id})` : m.id,
+        type: "radio",
+        checked: cfg.model === id,
+        click: () => {
+          change({
+            model: id,
+            ...(prefix === "claude" ? { claudeModel: m.id } : {}),
+            ...(prefix === "openai" ? { openaiModel: m.id } : {}),
+            ...(prefix === "codex" ? { codexModel: m.id } : {}),
+            ...(prefix === "gemini" ? { geminiModel: m.id } : {}),
+            ...(prefix === "agy" ? { googleModel: m.id } : {}),
+          });
+          if (!ready) openAccounts();
+        },
+      };
+    });
+    if (!items.length) items.push({ label: ready ? "No models reported (click Refresh)" : "Set up in Accounts…", click: ready ? () => refreshModels() : openAccounts });
+    return { label: ready ? label : `${label}  · set up in Accounts`, submenu: items };
   };
-  const custom = !OWN_ACCOUNTS.some((m) => m.id === cfg.model);
-  const openaiCurrent = [
-    ...(custom && cfg.model.startsWith("openai:") ? [modelItem({ id: cfg.model, name: `${cfg.model.slice(7)} (your OpenAI API key)` })] : []),
-    ...(custom && cfg.model.startsWith("gemini:") ? [modelItem({ id: cfg.model, name: `${cfg.model.slice(7)} (your Gemini API key)` })] : []),
-  ];
-  const known = new Set(SUGGESTED.map((m) => m.id));
-  const more = extraModels.filter((id) => !known.has(id));
+  const claudeReady = !!credentials.hint("anthropic") || claudeSignInStatus() === "signed-in";
+  const openaiReady = !!credentials.hint("openai");
+  const geminiReady = !!credentials.hint("google");
+  const agyReady = googleState === "signed-in" || discovered.agy.length > 0;
   const menu = Menu.buildFromTemplate([
     { label: `Talk    ${hotkeyLabel(keys.talk)}`, click: startListening },
     { label: `Type a question    ${hotkeyLabel(keys.type)}`, click: openAskBar },
@@ -542,24 +548,22 @@ function buildTray() {
     {
       label: "Model",
       submenu: [
-        { label: "Your own accounts", enabled: false },
-        ...OWN_ACCOUNTS.map(ownItem),
-        ...openaiCurrent,
+        { label: "Your connected accounts (all models)", enabled: false },
+        providerSub("Claude (API / account)", "claude", discovered.claude, claudeReady),
+        providerSub("OpenAI (API key)", "openai", discovered.openai, openaiReady),
+        providerSub("ChatGPT (account via Codex)", "codex", discovered.codex, true),
+        providerSub("Gemini (API key)", "gemini", discovered.gemini, geminiReady),
+        providerSub("Google account (Antigravity)", "agy", discovered.agy, agyReady),
+        ...(discovered.cmd.length ? [providerSub("Command Code", "cmd", discovered.cmd, true)] : []),
         { type: "separator" },
-        { label: "Command Code and Antigravity (their own sign-in)", enabled: false },
+        { label: "Quick picks", enabled: false },
         ...SUGGESTED.map(modelItem),
-        ...(more.length
-          ? [
-              { type: "separator" },
-              { label: "All Command Code models", submenu: more.filter((id) => id.startsWith("cmd:")).map((id) => modelItem({ id, name: id.slice(4) })) },
-              { label: "All Antigravity models", submenu: more.filter((id) => id.startsWith("agy:")).map((id) => modelItem({ id, name: id.slice(4) })) },
-            ]
-          : []),
         { type: "separator" },
         {
           label: "Thinking",
           submenu: ["off", "low", "default", "high"].map((e) => ({ label: e === "off" ? "Off (fastest)" : e[0].toUpperCase() + e.slice(1), type: "radio", checked: cfg.effort === e, click: () => change({ effort: e }) })),
         },
+        { label: "Refresh model list", click: () => refreshModels(true) },
         { label: "Restart the model", click: startProvider },
       ],
     },
@@ -641,8 +645,33 @@ function refreshGoogleState() {
   return googleCheck;
 }
 
+function refreshModels(force = false) {
+  if (modelRefresh && !force) return modelRefresh;
+  modelRefresh = discoverAllModels({ getKey: credentials.getKey, claudeSignedIn: claudeSignInStatus() === "signed-in" })
+    .then((res) => {
+      discovered = res;
+      if (res.agy.length && googleState !== "signed-in") googleState = "signed-in";
+      buildTray();
+      if (accountsWin && !accountsWin.isDestroyed()) accountsWin.webContents.send("accounts:changed");
+      return res;
+    })
+    .catch(() => discovered)
+    .finally(() => {
+      modelRefresh = null;
+    });
+  return modelRefresh;
+}
+
 async function accountsState() {
-  const all = [...OWN_ACCOUNTS, ...SUGGESTED];
+  const all = [
+    ...OWN_ACCOUNTS,
+    ...SUGGESTED,
+    ...discovered.claude.map((m) => ({ id: `claude:${m.id}`, name: `${m.name} (Claude)` })),
+    ...discovered.openai.map((m) => ({ id: `openai:${m.id}`, name: `${m.name} (OpenAI)` })),
+    ...discovered.codex.map((m) => ({ id: `codex:${m.id}`, name: `${m.name} (ChatGPT)` })),
+    ...discovered.gemini.map((m) => ({ id: `gemini:${m.id}`, name: `${m.name} (Gemini)` })),
+    ...discovered.agy.map((m) => ({ id: `agy:${m.id}`, name: `${m.name} (Google)` })),
+  ];
   const named = all.find((m) => m.id === cfg.model);
   return {
     keys: { anthropic: credentials.hint("anthropic"), openai: credentials.hint("openai"), google: credentials.hint("google"), huggingface: credentials.hint("huggingface") },
@@ -650,10 +679,14 @@ async function accountsState() {
     codex: await codexStatus(),
     claude: claudeSignInStatus(),
     google: (refreshGoogleState(), googleState),
+    claudeModel: cfg.claudeModel,
+    openaiModel: cfg.openaiModel,
+    codexModel: cfg.codexModel,
     geminiModel: cfg.geminiModel,
+    googleModel: cfg.googleModel,
+    models: discovered,
     model: cfg.model,
     modelName: named?.name || cfg.model,
-    openaiModel: cfg.openaiModel,
   };
 }
 
@@ -664,6 +697,7 @@ function wireAccountsIpc() {
       credentials.setKey(provider, key);
       log(`[accounts] ${provider} key saved`); // never the key itself
       if (parseModelId(cfg.model)?.kind === KEY_KIND[provider]) startProvider();
+      refreshModels(true);
       buildTray();
       return { state: await accountsState() };
     } catch (err) {
@@ -716,9 +750,16 @@ function wireAccountsIpc() {
     if (!parsed) return { error: "That model name isn't valid." };
     change({
       model: modelId,
+      ...(parsed.kind === "claude" ? { claudeModel: parsed.model } : {}),
       ...(parsed.kind === "openai" ? { openaiModel: parsed.model } : {}),
+      ...(parsed.kind === "codex" ? { codexModel: parsed.model } : {}),
       ...(parsed.kind === "gemini" ? { geminiModel: parsed.model } : {}),
+      ...(parsed.kind === "agy" ? { googleModel: parsed.model } : {}),
     });
+    return { state: await accountsState() };
+  });
+  ipcMain.handle("accounts:refresh-models", async () => {
+    await refreshModels(true);
     return { state: await accountsState() };
   });
   ipcMain.handle("accounts:claude-login", async () => {
@@ -860,12 +901,7 @@ if (!app.requestSingleInstanceLock()) {
     if (DEV || cfg.devServer) startDevServer();
     // Penny for Chrome can use the accounts signed in here.
     registerNativeHost({ exe: process.execPath, script: join(__dirname, "..", "native", "host.js"), dir: app.getPath("userData"), log });
-    discoverModels()
-      .then((ids) => {
-        extraModels = ids;
-        buildTray();
-      })
-      .catch(() => {});
+    refreshModels();
     screen.on("display-removed", () => followDisplay());
   });
   app.on("window-all-closed", (e) => e.preventDefault());

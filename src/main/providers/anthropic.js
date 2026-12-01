@@ -126,4 +126,31 @@ async function testClaudeKey(key, model, clientOptions = {}) {
   return res.content.find((b) => b.type === "text")?.text ?? "ok";
 }
 
-module.exports = { ClaudeApiProvider, testClaudeKey, AnthropicErrors: Anthropic };
+const CLAUDE_DEFAULTS = [
+  { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
+  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
+  { id: "claude-opus-4-6", name: "Claude Opus 4.6" },
+  { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
+  { id: "claude-haiku-4-5", name: "Claude Haiku 4.5" },
+];
+
+/** Lists every model available to the user's Claude API key or `ant` sign-in. Falls back to CLAUDE_DEFAULTS on error. */
+async function listClaudeModels(key, clientOptions = {}) {
+  try {
+    const client = key ? new Anthropic({ apiKey: key, ...clientOptions }) : new Anthropic(clientOptions);
+    const out = [];
+    const seen = new Set();
+    const page = await client.models.list({ limit: 100 });
+    for (const m of page.data || []) {
+      if (!m?.id || seen.has(m.id)) continue;
+      seen.add(m.id);
+      out.push({ id: m.id, name: m.display_name || m.id });
+    }
+    return out.length ? out : CLAUDE_DEFAULTS;
+  } catch {
+    return CLAUDE_DEFAULTS;
+  }
+}
+
+module.exports = { ClaudeApiProvider, testClaudeKey, listClaudeModels, CLAUDE_DEFAULTS, AnthropicErrors: Anthropic };

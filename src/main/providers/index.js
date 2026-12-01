@@ -9,13 +9,13 @@
 const { spawn } = require("node:child_process");
 const { AcpProvider } = require("./acp");
 const { AgyProvider } = require("./agy");
-const { ClaudeApiProvider } = require("./anthropic");
-const { OpenAiApiProvider } = require("./openai");
-const { CodexProvider } = require("./codex");
-const { GeminiApiProvider } = require("./gemini");
+const { ClaudeApiProvider, listClaudeModels, CLAUDE_DEFAULTS } = require("./anthropic");
+const { OpenAiApiProvider, listOpenAiModels, OPENAI_DEFAULTS } = require("./openai");
+const { CodexProvider, listCodexModels, CODEX_DEFAULTS } = require("./codex");
+const { GeminiApiProvider, listGeminiModels, GEMINI_DEFAULTS } = require("./gemini");
 const { commandCodeCommand, antigravityCommand, workDir } = require("./cli");
 
-// The user's own accounts: an API key they paste in Accounts, or their ChatGPT sign-in.
+// The user's own accounts: an API key they paste in Accounts, or their sign-in.
 const OWN_ACCOUNTS = [
   { id: "claude:claude-opus-5-5", name: "Claude Opus 5.5 (your Claude account)", needs: "anthropic" },
   { id: "claude:claude-sonnet-5-5", name: "Claude Sonnet 5.5 (your Claude account)", needs: "anthropic" },
@@ -23,7 +23,7 @@ const OWN_ACCOUNTS = [
   { id: "openai:gpt-6.1-terra", name: "GPT-6.1 Terra (your OpenAI API key)", needs: "openai" },
   { id: "codex:default", name: "ChatGPT (your ChatGPT account, via Codex)", needs: "codex" },
   { id: "gemini:gemini-3.8-flash", name: "Gemini 3.8 Flash (your Gemini API key)", needs: "google" },
-  { id: "agy:gemini-3.8-flash-low", name: "Gemini 3.8 Flash (your Google account, via Antigravity)", needs: "google-account" },
+  { id: "agy:gemini-4-neon-low", name: "Gemini 4 Neon Low (your Google account, via Antigravity)", needs: "google-account" },
 ];
 
 // Models that can read a screenshot and that worked on this machine's plans, fastest first.
@@ -34,10 +34,10 @@ const SUGGESTED = [
   { id: "cmd:qwen/qwen3.8-27b", name: "Qwen 3.8 27B (Command Code)" },
   { id: "cmd:xiaomi/mimo-v2.6-flash", name: "MiMo V2.6 Flash (Command Code)" },
   { id: "cmd:claude-sonnet-5-5", name: "Claude Sonnet 5.5 (Command Code)" },
-  { id: "agy:gemini-3.8-flash-low", name: "Gemini 3.8 Flash Low (Antigravity)" },
-  { id: "agy:gemini-3.8-flash-medium", name: "Gemini 3.8 Flash Medium (Antigravity)" },
-  { id: "agy:gemini-3.8-flash-high", name: "Gemini 3.8 Flash High (Antigravity)" },
-  { id: "agy:claude-sonnet-4-6", name: "Claude Sonnet 4.6 (Antigravity)" },
+  { id: "agy:gemini-4-neon-low", name: "Gemini 4 Neon Low (Antigravity)" },
+  { id: "agy:gemini-4-neon-medium", name: "Gemini 4 Neon Medium (Antigravity)" },
+  { id: "agy:gemini-4-carbon-medium", name: "Gemini 4 Carbon Medium (Antigravity)" },
+  { id: "agy:claude-sonnet-5-5-medium", name: "Claude Sonnet 5.5 Medium (Antigravity)" },
 ];
 
 const DEFAULT_MODEL = SUGGESTED[0].id;
@@ -78,23 +78,78 @@ function runList(cmd) {
   });
 }
 
-/** Every model both CLIs report, as ids. Slow (a few seconds); call it in the background. */
-async function discoverModels() {
-  const [cmdOut, agyOut] = await Promise.all([
-    runList(commandCodeCommand(["--list-models", "--no-auto-update"])),
-    runList(antigravityCommand(["models"])),
-  ]);
-  const ids = [];
+/** Lists models available through Antigravity (`agy models`), with display names. */
+async function listAgyModels() {
+  const agyOut = await runList(antigravityCommand(["models"]));
+  const out = [];
+  const seen = new Set();
+  for (const line of agyOut.split(/\r?\n/)) {
+    const m = /^([a-z0-9][a-z0-9._-]*)\t(.*)$/.exec(line.trim());
+    if (m && !seen.has(m[1])) {
+      seen.add(m[1]);
+      out.push({ id: m[1], name: (m[2] || m[1]).trim() });
+    }
+  }
+  return out;
+}
+
+/** Lists models available through Command Code (`command-code --list-models`). */
+async function listCmdModels() {
+  const cmdOut = await runList(commandCodeCommand(["--list-models", "--no-auto-update"]));
+  const out = [];
+  const seen = new Set();
   for (const line of cmdOut.split(/\r?\n/)) {
     if (line.startsWith("Decision models")) break;
     const m = /^([a-z0-9][a-z0-9._/-]*(?::[a-z0-9]+)?)\s{2,}\S/.exec(line);
-    if (m) ids.push(`cmd:${m[1]}`);
+    if (m && !seen.has(m[1])) {
+      seen.add(m[1]);
+      out.push({ id: m[1], name: m[1] });
+    }
   }
-  for (const line of agyOut.split(/\r?\n/)) {
-    const m = /^([a-z0-9][a-z0-9._-]*)\t/.exec(line);
-    if (m) ids.push(`agy:${m[1]}`);
-  }
-  return ids;
+  return out;
 }
 
-module.exports = { SUGGESTED, OWN_ACCOUNTS, DEFAULT_MODEL, parseModelId, createProvider, discoverModels };
+/**
+ * Discovers available models for every connected provider (CLIs + API accounts).
+ * Returns `{ claude, openai, codex, gemini, agy, cmd }` where each is `[{ id, name }]`.
+ */
+async function discoverAllModels({ getKey = () => null, claudeSignedIn = false } = {}) {
+  const anthropicKey = getKey("anthropic");
+  const openaiKey = getKey("openai");
+  const googleKey = getKey("google");
+  const [cmd, agy, claude, openai, gemini] = await Promise.all([
+    listCmdModels(),
+    listAgyModels(),
+    anthropicKey || claudeSignedIn ? listClaudeModels(anthropicKey) : Promise.resolve(CLAUDE_DEFAULTS),
+    openaiKey ? listOpenAiModels(openaiKey) : Promise.resolve(OPENAI_DEFAULTS),
+    googleKey ? listGeminiModels(googleKey) : Promise.resolve(GEMINI_DEFAULTS),
+  ]);
+  const codex = listCodexModels();
+  return { claude, openai, codex, gemini, agy, cmd };
+}
+
+/** Every model both CLIs report, as ids. Slow (a few seconds); call it in the background. */
+async function discoverModels() {
+  const [cmd, agy] = await Promise.all([listCmdModels(), listAgyModels()]);
+  return [...cmd.map((m) => `cmd:${m.id}`), ...agy.map((m) => `agy:${m.id}`)];
+}
+
+module.exports = {
+  SUGGESTED,
+  OWN_ACCOUNTS,
+  DEFAULT_MODEL,
+  CLAUDE_DEFAULTS,
+  OPENAI_DEFAULTS,
+  CODEX_DEFAULTS,
+  GEMINI_DEFAULTS,
+  parseModelId,
+  createProvider,
+  discoverModels,
+  discoverAllModels,
+  listAgyModels,
+  listCmdModels,
+  listClaudeModels,
+  listOpenAiModels,
+  listGeminiModels,
+  listCodexModels,
+};

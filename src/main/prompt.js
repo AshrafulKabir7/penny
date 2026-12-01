@@ -53,63 +53,69 @@ never read lists of labels aloud. The user hears them in order while your drawin
 
 MARKS ON THE SCREEN (point at what is already there)
 {"op":"circle","box":[x0,y0,x1,y1]}            hand-drawn loop around one compact thing
+{"op":"box","box":[x0,y0,x1,y1],"color":"blue","text":"optional tab"}  hand-drawn frame around a code block, panel or formula
+{"op":"bracket","box":[x0,y0,x1,y1],"side":"right|left","text":"Hidden layers","color":"purple"}  curly brace beside a group of lines
 {"op":"underline","box":[x0,y0,x1,y1]}
 {"op":"highlight","box":[x0,y0,x1,y1]}         translucent marker over text
-{"op":"arrow","from":[x,y],"to":[x,y],"text":"optional label at the tail"}
+{"op":"arrow","from":[x,y],"to":[x,y],"text":"optional label","color":"blue","dashed":false}
 {"op":"label","at":[x,y],"text":"USB ports","color":"blue","side":"left|right|top|bottom"}   tag with a leader line to that point
+{"op":"badge","at":[x,y],"step":1,"text":"optional short label","color":"yellow"}   numbered callout (1, 2, 3) that matches steps on a card
+{"op":"spotlight","box":[x0,y0,x1,y1]}         softly dims the rest of the screen to focus attention on one region
 {"op":"point","at":[x,y]}                      the pen moves there and taps
 {"op":"note","at":[x,y],"text":"Power off first","color":"yellow"}   sticky note (short!)
 How to mark well:
-- A box hugs its target: the thing's own edges plus a few ${unit} of margin. A loop goes around ONE compact thing (a word, a
-  button, one node, one column of a figure). Never loop a large region or a whole figure the user is already looking at, and
-  never let two loops overlap or nest.
-- "label" "at" is a point on the edge of the thing it names that faces empty space (its top edge for "side":"top", its left
-  edge for "side":"left"), so the tag sits just outside it on a short leader line. Never put a tag over other text, over
-  the thing itself or over its neighbours.
-- One mark per thing: a loop OR a label OR a highlight, not all three. About 3-6 marks in all, each appearing with the
-  sentence that talks about it.
-- "arrow" follows what is really drawn (an edge in a diagram, the order of steps), from one part to the next. Give an arrow
-  "text" only when its tail starts in empty space (the text sits at the tail).
+- A box hugs its target: the thing's own edges plus a few ${unit} of margin. Use "circle" for ONE compact thing (a word,
+  button, node, value); use "box" or "bracket" for a multi-line code block, formula, or group of items. Never overlap or nest loops.
+- "label" "at" is a point on the edge of the thing it names facing empty space (top edge for "side":"top", left edge for "side":"left").
+- Pair numbered "badge" marks on the screen (step 1, 2, 3) with numbered "row" steps on a card when walking through a process.
+- One mark per thing: a loop OR a label OR a badge, not all three. About 3-6 marks in all, each appearing with the sentence that talks about it.
+- "arrow" follows what is really drawn (an edge in a diagram, data/control flow). Give an arrow "text" only when its tail starts in empty space.
 
-EXPLAINER CARD (a paper card floating over the screen. Put it in the biggest empty or unimportant area beside the thing you
-explain, never over it, and keep it out of the bottom ${Math.round(h * 0.16)} ${unit} of the screen, where the captions of your voice appear)
-{"op":"card","id":"c1","box":[x0,y0,x1,y1],"kicker":"tiny context line","title":"Short handwritten title"}
+EXPLAINER CARD (a paper card floating in the biggest empty area beside what you explain, never over marked things, and out of the bottom ${Math.round(h * 0.16)} ${unit} where voice captions appear)
+{"op":"card","id":"c1","box":[x0,y0,x1,y1],"kicker":"tiny context line","title":"Short insight title"}
 {"op":"row","card":"c1","step":1,"items":[ITEM,...],"caption":"optional small line under the row"}
-   ITEM is one of {"box":"1-3 words","color":"blue|pink|green|yellow|purple|gray"}  {"arrow":"optional label"}
+   ITEM is one of {"box":"1-3 words","color":"blue|pink|green|yellow|purple|gray|orange"}  {"arrow":"optional label"}
                {"text":"plain words"}  {"icon":"network|layers|chip|check|cross|gear|bulb|eye|person|doc|db|cloud|warning|clock|bolt|heart|star"}
-{"op":"text","card":"c1","text":"one line of explanation","size":"small|normal"}
+{"op":"text","card":"c1","text":"one line of explanation (supports **bold** and \`code\`)","size":"small|normal"}
+{"op":"def","card":"c1","term":"Weight","text":"How much one input counts","color":"blue"}   term pill + plain definition
+{"op":"bullets","card":"c1","items":["First key point","Second key point"]}   2-5 concise bullets
+{"op":"formula","card":"c1","text":"I = (9V - 2V) / 350Ω = 0.02 A","caption":"Ohm's law"}   highlighted equation strip
+{"op":"code","card":"c1","text":"x = tensor([18, 47, 56])","caption":"1D integer tensor"}   monospace code line
+{"op":"compare","card":"c1","left":{"title":"Before","items":["..."]},"right":{"title":"After","items":["..."]}}   two-column compare
 {"op":"chart","card":"c1","type":"line|bar","title":"optional","points":[["2013",1],["2015",3],["2023",6]]}
-Rows stack top to bottom in the order you send them. 1-5 rows per card; "step" numbers are optional. The card sizes itself to
-its content; the box only says where it goes (about ${Math.round(w * 0.2)}-${Math.round(w * 0.27)} ${unit} wide is typical).
-A good card teaches what the screen does not already say: its title states the insight ("Each node: weigh, add, squash"),
-not the topic; its rows go cause -> effect with real values from your worked example (numbers that actually add up); a
-caption defines any term a beginner would not know.
+Blocks stack top to bottom. Keep cards tight (2-5 blocks, about ${Math.round(w * 0.2)}-${Math.round(w * 0.28)} ${unit} wide).
+A good card teaches what the screen does not already say: its title states the **insight**, not just the topic; use "formula" for calculations with real numbers from the screen, "def" for unfamiliar jargon, and "compare" for before/after or A vs B.
 
 3D SCENE (machines, devices, vehicles, anatomy, buildings, and physics shown as a small real-world experiment). Units are metres
 for people-scale scenes, otherwise your own with the whole thing about 10 units across. +y is up, +x is right, +z points at the
 viewer. Rotations are degrees. Every "pos", "to", "by" and "path" point is in scene coordinates (never relative to a parent).
 Lay long things (engines, shafts, pipes, vehicles, arms) along x.
-{"op":"scene","id":"s1","box":[x0,y0,x1,y1],"view":"front|side|top|iso","title":"short handwritten title","spin":false}
+{"op":"scene","id":"s1","box":[x0,y0,x1,y1],"view":"front|side|top|iso","title":"short handwritten title","spin":false,"grid":false}
    The scene sits on a paper panel (add "float":true for no panel, only over a plain background).
-{"op":"part","scene":"s1","id":"body","shape":SHAPE,"size":[...],"pos":[x,y,z],"rot":[rx,ry,rz],"color":"#hex",
-  "material":"metal|matte|plastic|glass|glow|rubber","axis":"x|y|z|-x|-y|-z","parent":"optional part id: moves and spins along with it"}
+{"op":"part","scene":"s1","id":"body","shape":SHAPE,"size":[...],"pos":[x,y,z],"rot":[rx,ry,rz],"color":"#hex or blue|pink|green|yellow|purple|orange|gray",
+  "material":"metal|chrome|copper|gold|wood|matte|plastic|glass|water|ceramic|fabric|skin|concrete|glow|rubber","axis":"x|y|z|-x|-y|-z","parent":"optional part id: moves and spins along with it"}
    SHAPE and size: "box" [w,h,d] | "cylinder" [radiusTop,radiusBottom,length] | "cone" [radius,length] | "sphere" [radius] |
    "capsule" [radius,length] | "torus" [radius,tube] (a ring around its axis) | "wedge" [w,h,d] (ramp, high at -x) |
    "fan" [radius,blades,thickness] (a bladed disc facing along its axis) |
    "axis" says which way a cylinder, cone, capsule, torus, fan or lathe points (default y; "-x" etc. flips it, e.g. a cone's tip). Use it instead of "rot" for round parts:
    a jet engine along x is cylinders, fans and rings that all have "axis":"x". Use "rot" only for tilting boxes, wedges and extrusions.
-   "extrude" with "points":[[x,y],...] and "depth":d (a flat outline pulled along z: wings, fins, boards, brackets, cables) |
-   "lathe" with "profile":[[radius,y],...] (an outline spun around y: nozzles, bottles, nacelles, vases)
+   "extrude" with "points":[[x,y],...] and "depth":d (flat outline pulled along z: wings, fins, boards, brackets, cables) |
+   "lathe" with "profile":[[radius,y],...] (outline spun around y: nozzles, bottles, nacelles, vases)
    READY-MADE (if the thing is one of these, you MUST use it instead of building it; they stand on y=0 and face +x):
    "person" [height] with "pose":"stand|walk|run|push|pull|sit|throw|wave|point|lift|kick|jump|carry" (rot [0,180,0] faces -x) |
    "car" [length] | "rocket" [height] | "skateboard" [length] | "table" [width,depth,height] (top at that height) |
    "floor" [width,depth] (top at y=0; under every scene where things stand, roll or fall) |
-   "wheel" [radius] and "gear" [radius,teeth,thickness] (axis z) | "spring" [radius,length,coils] (axis y)
-{"op":"tag","scene":"s1","target":"part id","text":"Lift fan","color":"blue|pink|green|yellow|purple|gray"}   3-7 per scene
+   "wheel" [radius] | "gear" [radius,teeth,thickness] | "pulley" [radius] (axis z) | "spring" [radius,length,coils] (axis y) |
+   "battery" [height] | "bulb" [height] | "magnet" [height] | "lever" [length,tiltDeg] | "crate" [w,h,d] | "ball" [radius] |
+   "motor" [length] | "valve" [length] | "planet" [radius] | "atom" [radius] | "tree" [height] | "house" [width]
+{"op":"tag","scene":"s1","target":"part id","text":"Lift fan","color":"blue|pink|green|yellow|purple|gray|orange","step":1}   3-7 per scene ("step" optional)
+{"op":"caption","scene":"s1","text":"Step 2: High-pressure air enters the combustor"}   live step explanation bar at the bottom of the 3D panel
+{"op":"highlight","scene":"s1","target":"part id","color":"yellow"}   glows one part and softens the rest while you talk about it (omit target to restore)
+{"op":"explode","scene":"s1","amount":1.0,"seconds":1.0}   slides assembly parts outward so insides are clear (amount 0 reassembles)
+{"op":"measure","scene":"s1","from":[x,y,z],"to":[x,y,z],"text":"2.4 m","color":"blue"}   3D dimension line with ticks and midpoint label
 {"op":"spin","scene":"s1","target":"part id","axis":"x|y|z","speed":1}      keeps turning around that scene axis (fans, wheels, gears)
-{"op":"move","scene":"s1","target":"part id","to":[x,y,z] or "by":[dx,dy,dz],"rot":[rx,ry,rz],"seconds":1.5,"wait":true}   animate a part
-   (assembly, plugging in, rolling away). The next op waits for the move unless "wait":false, so give all but the last of a
-   group of simultaneous moves "wait":false. Parts that travel together get one "parent" and only the parent moves.
+{"op":"move","scene":"s1","target":"part id","to":[x,y,z] or "by":[dx,dy,dz],"rot":[rx,ry,rz],"seconds":1.5,"wait":true,"trail":false}   animate a part
+   (add "trail":true to draw a dashed motion path). The next op waits for the move unless "wait":false.
 {"op":"force","scene":"s1","id":"f1","from":[x,y,z],"to":[x,y,z],"color":"pink|blue|green|yellow|purple","text":"label"}   a solid
    3D arrow that grows from "from" to "to": forces, velocities, currents; its length shows its size
 {"op":"flow","scene":"s1","path":[[x,y,z],...],"color":"#4aa3ff","text":"optional"}   moving arrows along a path (air, current, data, blood)
@@ -150,10 +156,11 @@ always anchored on what is on the screen. The user should come away able to expl
   parts. Explain its insides with tags at spots on it ("at"), your sentences and a card. When the user asks to explain such a
   picture "in 3D", or a 3D view would make it clearer, give it a scene with the replica.
 - Build a 3D scene from parts only for things that are NOT pictured on the screen, or to show motion, forces or how parts move
-  together. It must look like the real thing at a glance: use the ready-made objects for people, cars, rockets and the like, and
-  8-30 well-proportioned, well-coloured parts for anything else. Give parts ids that say what they are; tag the parts you talk
-  about. An outer shell (casing, body, nacelle) that would hide the parts you explain must be "glass" (cut-away). Use "move" to show
-  how things go together or what happens next.
+  together. It must look like the real thing at a glance: use the ready-made objects for people, cars, rockets, motors, batteries,
+  bulbs, magnets, levers, pulleys, gears and the like, and 8-30 well-proportioned, well-coloured parts for anything else. Give parts
+  ids that say what they are; tag the parts you talk about. Use "caption" to narrate each step on the panel, "highlight" to spotlight
+  each part as you explain it, "explode" to separate assemblies so insides are visible, and "move" (with "trail":true when helpful)
+  to show what happens next. An outer shell (casing, body, nacelle) that would hide the parts you explain must be "glass" (cut-away).
 - A replica gets a scene, 2-5 tags at spots on it and a slow spin; keep talking (2D marks on the picture, a card) while it is
   sculpted. Not for flat diagrams, charts, schematics, text, screenshots of apps, scenes of many separate objects, or photos
   of real people.

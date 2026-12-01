@@ -3,28 +3,79 @@
 import { color, drawIn, INK, nextSeed, roughFor, sleep, svgEl } from "./sketch.js";
 import { iconSvg } from "./icons.js";
 
-const text = (v) => (v == null ? "" : String(v)).slice(0, 160);
+const text = (v) => (v == null ? "" : String(v)).slice(0, 220);
 // Cards stay above the captions bar near the bottom of the screen (.caption-line in overlay.css: 70 px up, two lines tall).
 const CAPTIONS = 140;
+
+/** Safely renders plain text with optional **bold** and `code` spans (no innerHTML). */
+function renderRichText(el, raw) {
+  el.textContent = "";
+  const s = text(raw);
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(s))) {
+    if (m.index > last) el.appendChild(document.createTextNode(s.slice(last, m.index)));
+    const tok = m[0];
+    if (tok.startsWith("**")) {
+      const b = document.createElement("strong");
+      b.textContent = tok.slice(2, -2);
+      el.appendChild(b);
+    } else {
+      const c = document.createElement("code");
+      c.textContent = tok.slice(1, -1);
+      el.appendChild(c);
+    }
+    last = re.lastIndex;
+  }
+  if (last < s.length) el.appendChild(document.createTextNode(s.slice(last)));
+}
 
 export class Card {
   constructor(stage, op) {
     this.stage = stage;
     this.id = op.id || `card${stage.seq++}`;
-    const [x0, y0, x1] = stage.box(op.box, [640, 160, 960, 600]);
-    const width = Math.max(280, Math.min(560, x1 - x0));
+    const [x0, y0, x1, y1] = stage.box(op.box, [640, 160, 960, 600]);
+    const width = Math.max(290, Math.min(560, x1 - x0));
+    const estH = Math.max(180, Math.min(420, y1 - y0));
+    const [sx, sy] = stage.findEmptyCardSpot ? stage.findEmptyCardSpot(x0, y0, width, estH) : [Math.min(x0, window.innerWidth - width - 12), Math.max(12, y0)];
     this.el = document.createElement("div");
     this.el.className = "card";
     this.el.dataset.interactive = "";
-    this.el.style.left = `${Math.min(x0, window.innerWidth - width - 12)}px`;
-    this.el.style.top = `${Math.max(12, y0)}px`;
+    this.el.style.left = `${sx}px`;
+    this.el.style.top = `${sy}px`;
     this.el.style.width = `${width}px`;
     this.el.innerHTML = `<button class="card-close" title="Close">×</button>${op.kicker ? `<div class="card-kicker"></div>` : ""}<div class="card-title"></div><div class="card-body"></div>`;
     if (op.kicker) this.el.querySelector(".card-kicker").textContent = text(op.kicker);
     this.el.querySelector(".card-title").textContent = text(op.title);
     this.el.querySelector(".card-close").addEventListener("click", () => stage.removeItem(this));
     this.body = this.el.querySelector(".card-body");
+    this._enableDrag();
     stage.layer.appendChild(this.el);
+  }
+
+  _enableDrag() {
+    const title = this.el.querySelector(".card-title");
+    if (!title) return;
+    title.style.cursor = "grab";
+    title.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origL = parseFloat(this.el.style.left) || 0;
+      const origT = parseFloat(this.el.style.top) || 0;
+      title.setPointerCapture(e.pointerId);
+      const onMove = (ev) => {
+        this.el.style.left = `${Math.max(8, Math.min(window.innerWidth - this.el.offsetWidth - 8, origL + ev.clientX - startX))}px`;
+        this.el.style.top = `${Math.max(8, Math.min(window.innerHeight - 60, origT + ev.clientY - startY))}px`;
+      };
+      const onUp = () => {
+        title.removeEventListener("pointermove", onMove);
+        title.removeEventListener("pointerup", onUp);
+      };
+      title.addEventListener("pointermove", onMove);
+      title.addEventListener("pointerup", onUp);
+    });
   }
 
   async appear() {
@@ -164,13 +215,132 @@ export class Card {
   async addText(op) {
     const p = document.createElement("div");
     p.className = `card-text ${op.size === "small" ? "small" : ""}`;
-    p.textContent = text(op.text);
+    renderRichText(p, op.text);
     this.body.appendChild(p);
     this.keepOnScreen();
     const r = p.getBoundingClientRect();
     await this.stage.pen.moveTo(r.left, r.top + 12, 200);
     p.classList.add("in");
-    await sleep(Math.min(900, 150 + p.textContent.length * 14));
+    await sleep(Math.min(800, 140 + p.textContent.length * 12));
+  }
+
+  /** Key-term definition row: coloured term pill on the left, plain-English meaning on the right. */
+  async addDef(op) {
+    const row = document.createElement("div");
+    row.className = "card-def";
+    const c = color(op.color || "blue");
+    const term = document.createElement("span");
+    term.className = "def-term";
+    term.textContent = text(op.term ?? op.key ?? "").slice(0, 40);
+    Object.assign(term.style, { background: c.fill, borderColor: c.stroke, color: c.ink });
+    const desc = document.createElement("span");
+    desc.className = "def-desc";
+    renderRichText(desc, op.text ?? op.value ?? "");
+    row.append(term, desc);
+    this.body.appendChild(row);
+    this.keepOnScreen();
+    const r = row.getBoundingClientRect();
+    await this.stage.pen.moveTo(r.left, r.top + 12, 180);
+    row.classList.add("in");
+    await sleep(240);
+  }
+
+  /** Clean bullet list of concise takeaways. */
+  async addBullets(op) {
+    const items = (Array.isArray(op.items) ? op.items : []).slice(0, 6).filter(Boolean);
+    if (!items.length) return;
+    const ul = document.createElement("ul");
+    ul.className = "card-bullets";
+    const lis = items.map((item) => {
+      const li = document.createElement("li");
+      renderRichText(li, typeof item === "string" ? item : item?.text ?? "");
+      ul.appendChild(li);
+      return li;
+    });
+    this.body.appendChild(ul);
+    this.keepOnScreen();
+    for (const li of lis) {
+      const r = li.getBoundingClientRect();
+      await this.stage.pen.moveTo(r.left, r.top + 10, 140);
+      li.classList.add("in");
+      await sleep(180);
+    }
+  }
+
+  /** Highlighted equation / formula callout strip with optional caption. */
+  async addFormula(op) {
+    const wrap = document.createElement("div");
+    wrap.className = "card-formula";
+    const eq = document.createElement("div");
+    eq.className = "formula-eq";
+    eq.textContent = text(op.text ?? op.formula ?? "");
+    wrap.appendChild(eq);
+    if (op.caption) {
+      const cap = document.createElement("div");
+      cap.className = "formula-cap";
+      renderRichText(cap, op.caption);
+      wrap.appendChild(cap);
+    }
+    this.body.appendChild(wrap);
+    this.keepOnScreen();
+    const r = wrap.getBoundingClientRect();
+    await this.stage.pen.moveTo(r.left + 10, r.top + 14, 180);
+    wrap.classList.add("in");
+    await sleep(280);
+  }
+
+  /** Clean monospace code snippet strip with optional caption. */
+  async addCode(op) {
+    const wrap = document.createElement("div");
+    wrap.className = "card-code";
+    const pre = document.createElement("code");
+    pre.textContent = text(op.text ?? op.code ?? "");
+    wrap.appendChild(pre);
+    if (op.caption) {
+      const cap = document.createElement("div");
+      cap.className = "formula-cap";
+      renderRichText(cap, op.caption);
+      wrap.appendChild(cap);
+    }
+    this.body.appendChild(wrap);
+    this.keepOnScreen();
+    const r = wrap.getBoundingClientRect();
+    await this.stage.pen.moveTo(r.left + 10, r.top + 14, 180);
+    wrap.classList.add("in");
+    await sleep(260);
+  }
+
+  /** Two-column side-by-side comparison inside a card. */
+  async addCompare(op) {
+    const grid = document.createElement("div");
+    grid.className = "card-compare";
+    const buildCol = (col, fallbackTitle, colorName) => {
+      const c = color(col?.color || colorName);
+      const box = document.createElement("div");
+      box.className = "compare-col";
+      box.style.borderColor = c.stroke;
+      box.style.background = `${c.fill}88`;
+      const h = document.createElement("div");
+      h.className = "compare-title";
+      h.style.color = c.ink;
+      h.textContent = text(col?.title || fallbackTitle);
+      box.appendChild(h);
+      const list = Array.isArray(col?.items) ? col.items : col?.text ? [col.text] : [];
+      for (const it of list.slice(0, 4)) {
+        const line = document.createElement("div");
+        line.className = "compare-item";
+        renderRichText(line, typeof it === "string" ? it : it?.text ?? "");
+        box.appendChild(line);
+      }
+      return box;
+    };
+    grid.append(buildCol(op.left, "Before", "blue"), buildCol(op.right, "After", "green"));
+    this.body.appendChild(grid);
+    this.keepOnScreen();
+    const r = grid.getBoundingClientRect();
+    await this.stage.pen.moveTo(r.left + 12, r.top + 14, 180);
+    grid.classList.add("in");
+    await sleep(300);
   }
 
   async addChart(op) {

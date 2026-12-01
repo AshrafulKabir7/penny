@@ -127,4 +127,35 @@ async function testOpenAiKey(key, model, clientOptions = {}) {
   return res.output_text || "ok";
 }
 
-module.exports = { OpenAiApiProvider, testOpenAiKey };
+const OPENAI_DEFAULTS = [
+  { id: "gpt-6.1-terra", name: "GPT-6.1 Terra" },
+  { id: "gpt-5.4", name: "GPT-5.4" },
+  { id: "gpt-5", name: "GPT-5" },
+  { id: "gpt-5-mini", name: "GPT-5 Mini" },
+  { id: "gpt-4.1", name: "GPT-4.1" },
+  { id: "gpt-4o", name: "GPT-4o" },
+  { id: "o3", name: "o3" },
+  { id: "o4-mini", name: "o4-mini" },
+];
+
+const OPENAI_CHAT_RE = /^(gpt-|o1|o3|o4|chatgpt-)/i;
+const OPENAI_SKIP_RE = /(audio|realtime|transcribe|tts|whisper|embedding|moderation|image|dall-e|sora|search|instruct|babbage|davinci)/i;
+
+/** Lists chat/vision-capable models available to the user's OpenAI API key. Falls back to OPENAI_DEFAULTS on error. */
+async function listOpenAiModels(key, clientOptions = {}) {
+  const apiKey = key || globalThis.process?.env?.OPENAI_API_KEY;
+  if (!apiKey) return OPENAI_DEFAULTS;
+  try {
+    const client = new OpenAI({ apiKey, ...clientOptions });
+    const page = await client.models.list();
+    const list = (page.data || [])
+      .filter((m) => m?.id && OPENAI_CHAT_RE.test(m.id) && !OPENAI_SKIP_RE.test(m.id))
+      .sort((a, b) => (b.created || 0) - (a.created || 0) || a.id.localeCompare(b.id))
+      .map((m) => ({ id: m.id, name: m.id }));
+    return list.length ? list : OPENAI_DEFAULTS;
+  } catch {
+    return OPENAI_DEFAULTS;
+  }
+}
+
+module.exports = { OpenAiApiProvider, testOpenAiKey, listOpenAiModels, OPENAI_DEFAULTS };

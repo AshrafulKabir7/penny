@@ -87,29 +87,54 @@ export async function arrow(stage, op) {
   const to = stage.markPoint(op.to, [500, 500]);
   const m = new SvgMark(stage);
   const rc = roughFor(stage.marksSvg);
-  const opts = { stroke: INK, strokeWidth: 2.2, roughness: 0.9, seed: nextSeed() };
+  const stroke = op.color ? color(op.color).stroke : INK;
+  const opts = { stroke, strokeWidth: 2.3, roughness: 0.85, seed: nextSeed(), ...(op.dashed ? { strokeLineDash: [8, 6] } : {}) };
   // A gentle bow reads as hand-drawn; straight lines look mechanical.
   const mx = (from[0] + to[0]) / 2;
   const my = (from[1] + to[1]) / 2;
-  const nx = -(to[1] - from[1]) * 0.12;
-  const ny = (to[0] - from[0]) * 0.12;
+  const nx = -(to[1] - from[1]) * 0.11;
+  const ny = (to[0] - from[0]) * 0.11;
   m.g.appendChild(rc.curve([from, [mx + nx, my + ny], to], opts));
-  arrowHead(rc, m.g, [mx + nx, my + ny], to, opts);
+  arrowHead(rc, m.g, [mx + nx, my + ny], to, { ...opts, strokeLineDash: undefined });
   let label;
   if (op.text) {
     label = document.createElement("div");
     label.className = "mark-label";
     label.textContent = str(op.text);
+    if (op.color) {
+      const c = color(op.color);
+      Object.assign(label.style, { background: c.fill, borderColor: c.stroke, color: c.ink });
+    }
     stage.layer.appendChild(label);
     const r = label.getBoundingClientRect();
-    const left = from[0] < to[0] ? from[0] - r.width - 6 : from[0] + 6;
-    label.style.left = `${Math.max(8, Math.min(window.innerWidth - r.width - 8, left))}px`;
-    label.style.top = `${Math.max(8, from[1] - r.height / 2)}px`;
+    const left = from[0] < to[0] ? from[0] - r.width - 8 : from[0] + 8;
+    const [lx, ly] = placeTag(stage, left, from[1] - r.height / 2, r.width, r.height, label);
+    label.style.left = `${lx}px`;
+    label.style.top = `${ly}px`;
   }
   await stage.pen.moveTo(from[0], from[1]);
   label?.classList.add("in");
-  await m.draw(600);
+  await m.draw(550);
   return label ? new HtmlMark(label, m) : m;
+}
+
+/** Finds a non-overlapping spot near (x, y) for a tag/label, staying clear of other tags, cards, notes and 3D scenes. */
+function placeTag(stage, prefX, prefY, w, h, selfEl) {
+  const blockers = [...stage.layer.querySelectorAll(".card, .scene3d, .note, .screen-tag, .mark-label, .badge-tag")]
+    .filter((el) => el !== selfEl)
+    .map((el) => el.getBoundingClientRect());
+  const clamp = (x, y) => [Math.max(8, Math.min(window.innerWidth - w - 8, x)), Math.max(8, Math.min(window.innerHeight - h - 110, y))];
+  const fits = (x, y) => !blockers.some((b) => x < b.right + 6 && x + w > b.left - 6 && y < b.bottom + 6 && y + h > b.top - 6);
+  const start = clamp(prefX, prefY);
+  if (fits(...start)) return start;
+  for (let step = 1; step <= 8; step++) {
+    const dy = step * (h + 8);
+    for (const [dx, ddy] of [[0, dy], [0, -dy], [-step * 28, 0], [step * 28, 0], [-step * 24, dy], [step * 24, -dy]]) {
+      const p = clamp(prefX + dx, prefY + ddy);
+      if (fits(...p)) return p;
+    }
+  }
+  return start;
 }
 
 export async function label(stage, op) {
@@ -121,12 +146,14 @@ export async function label(stage, op) {
   Object.assign(el.style, { background: c.fill, borderColor: c.stroke, color: c.ink });
   stage.layer.appendChild(el);
   const r = el.getBoundingClientRect();
-  const side = ["left", "right", "top", "bottom"].includes(op.side) ? op.side : at[0] > window.innerWidth * 0.6 ? "left" : "right";
-  const gap = 70;
-  let x = side === "left" ? at[0] - gap - r.width : side === "right" ? at[0] + gap : at[0] - r.width / 2;
-  let y = side === "top" ? at[1] - gap - r.height : side === "bottom" ? at[1] + gap : at[1] - r.height / 2 - 18;
-  x = Math.max(8, Math.min(window.innerWidth - r.width - 8, x));
-  y = Math.max(8, Math.min(window.innerHeight - r.height - 8, y));
+  const prefSide = ["left", "right", "top", "bottom"].includes(op.side) ? op.side : at[0] > window.innerWidth * 0.6 ? "left" : "right";
+  const gap = 58;
+  const posFor = (s) => [
+    s === "left" ? at[0] - gap - r.width : s === "right" ? at[0] + gap : at[0] - r.width / 2,
+    s === "top" ? at[1] - gap - r.height : s === "bottom" ? at[1] + gap : at[1] - r.height / 2 - 14,
+  ];
+  const [px, py] = posFor(prefSide);
+  const [x, y] = placeTag(stage, px, py, r.width, r.height, el);
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
   // Leader from the nearest edge of the tag to the point.
@@ -134,13 +161,128 @@ export async function label(stage, op) {
   const ey = Math.max(y, Math.min(y + r.height, at[1]));
   const m = new SvgMark(stage);
   const rc = roughFor(stage.marksSvg);
-  m.g.appendChild(rc.line(ex, ey, at[0], at[1], { stroke: INK, strokeWidth: 1.3, roughness: 0.5, seed: nextSeed() }));
-  m.g.appendChild(rc.circle(at[0], at[1], 7, { stroke: INK, fill: INK, fillStyle: "solid", roughness: 0.3, seed: nextSeed() }));
+  m.g.appendChild(rc.line(ex, ey, at[0], at[1], { stroke: c.stroke || INK, strokeWidth: 1.6, roughness: 0.45, seed: nextSeed() }));
+  m.g.appendChild(rc.circle(at[0], at[1], 7, { stroke: c.stroke || INK, fill: c.stroke || INK, fillStyle: "solid", roughness: 0.3, seed: nextSeed() }));
   await stage.pen.moveTo(at[0], at[1]);
-  await m.draw(300);
+  await m.draw(280);
   el.classList.add("in");
-  await sleep(250);
+  await sleep(220);
   return new HtmlMark(el, m);
+}
+
+/** Hand-drawn rectangle frame around a section (code block, formula, UI panel), with an optional top-left tab label. */
+export async function box(stage, op) {
+  const [x0, y0, x1, y1] = stage.markBox(op.box);
+  const c = color(op.color || "blue");
+  const m = new SvgMark(stage);
+  const rc = roughFor(stage.marksSvg);
+  const pad = 6;
+  const w = Math.max(24, x1 - x0 + pad * 2);
+  const h = Math.max(18, y1 - y0 + pad * 2);
+  m.g.appendChild(rc.rectangle(x0 - pad, y0 - pad, w, h, { stroke: c.stroke, strokeWidth: 2.6, roughness: 1.1, bowing: 1.0, seed: nextSeed() }));
+  let tab = null;
+  if (op.text) {
+    tab = document.createElement("div");
+    tab.className = "tag screen-tag";
+    tab.textContent = str(op.text);
+    Object.assign(tab.style, { background: c.fill, borderColor: c.stroke, color: c.ink });
+    stage.layer.appendChild(tab);
+    const r = tab.getBoundingClientRect();
+    const [tx, ty] = placeTag(stage, x0 - pad, y0 - pad - r.height - 6, r.width, r.height, tab);
+    tab.style.left = `${tx}px`;
+    tab.style.top = `${ty}px`;
+  }
+  await stage.pen.moveTo(x0 - pad, y0 - pad);
+  await m.draw(560);
+  tab?.classList.add("in");
+  return tab ? new HtmlMark(tab, m) : m;
+}
+
+/** Hand-drawn curly brace beside a vertical group of lines or items, with an optional label. */
+export async function bracket(stage, op) {
+  const [x0, y0, x1, y1] = stage.markBox(op.box);
+  const c = color(op.color || "purple");
+  const side = op.side === "left" ? "left" : "right";
+  const dir = side === "right" ? 1 : -1;
+  const bx = side === "right" ? x1 + 8 : x0 - 8;
+  const midY = (y0 + y1) / 2;
+  const w = 14 * dir;
+  const m = new SvgMark(stage);
+  const rc = roughFor(stage.marksSvg);
+  const d = `M ${bx} ${y0} Q ${bx + w * 0.7} ${y0} ${bx + w * 0.6} ${(y0 + midY) / 2} T ${bx + w} ${midY} Q ${bx + w * 0.6} ${(midY + y1) / 2} ${bx + w * 0.6} ${(midY + y1) / 2} T ${bx} ${y1}`;
+  m.g.appendChild(rc.path(d, { stroke: c.stroke, strokeWidth: 2.4, roughness: 0.7, seed: nextSeed() }));
+  let tag = null;
+  if (op.text) {
+    tag = document.createElement("div");
+    tag.className = "tag screen-tag";
+    tag.textContent = str(op.text);
+    Object.assign(tag.style, { background: c.fill, borderColor: c.stroke, color: c.ink });
+    stage.layer.appendChild(tag);
+    const r = tag.getBoundingClientRect();
+    const prefX = side === "right" ? bx + Math.abs(w) + 10 : bx - Math.abs(w) - r.width - 10;
+    const [tx, ty] = placeTag(stage, prefX, midY - r.height / 2, r.width, r.height, tag);
+    tag.style.left = `${tx}px`;
+    tag.style.top = `${ty}px`;
+  }
+  await stage.pen.moveTo(bx, y0);
+  await m.draw(460);
+  tag?.classList.add("in");
+  return tag ? new HtmlMark(tag, m) : m;
+}
+
+/** Numbered circular callout badge (1, 2, 3...) that pairs with numbered steps on a card. */
+export async function badge(stage, op) {
+  const at = stage.markPoint(op.at, [500, 500]);
+  const c = color(op.color || "yellow");
+  const el = document.createElement("div");
+  el.className = "badge-tag";
+  const numEl = document.createElement("span");
+  numEl.className = "badge-num";
+  numEl.textContent = str(op.step ?? op.num ?? "1").slice(0, 3);
+  Object.assign(numEl.style, { background: c.fill, borderColor: c.stroke, color: c.ink });
+  el.appendChild(numEl);
+  if (op.text) {
+    const lbl = document.createElement("span");
+    lbl.className = "badge-text";
+    lbl.textContent = str(op.text);
+    Object.assign(lbl.style, { background: c.fill, borderColor: c.stroke, color: c.ink });
+    el.appendChild(lbl);
+  }
+  stage.layer.appendChild(el);
+  const r = el.getBoundingClientRect();
+  const [x, y] = placeTag(stage, at[0] - 14, at[1] - 14, r.width, r.height, el);
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  await stage.pen.moveTo(at[0], at[1], 200);
+  el.classList.add("in");
+  await sleep(180);
+  return new HtmlMark(el);
+}
+
+/** Gently dims the rest of the screen with a soft illuminated cutout around one region. */
+export async function spotlight(stage, op) {
+  // Replace any previous spotlight so they never stack.
+  for (const old of [...stage.layer.querySelectorAll(".spotlight")]) old.remove();
+  const [x0, y0, x1, y1] = stage.markBox(op.box);
+  const pad = 12;
+  const rx = Math.max(0, x0 - pad);
+  const ry = Math.max(0, y0 - pad);
+  const rw = Math.max(30, x1 - x0 + pad * 2);
+  const rh = Math.max(24, y1 - y0 + pad * 2);
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const maskId = `spot-${nextSeed()}`;
+  const svg = svgEl("svg", { class: "spotlight", viewBox: `0 0 ${W} ${H}`, width: W, height: H });
+  const defs = svgEl("defs", {}, svg);
+  const mask = svgEl("mask", { id: maskId }, defs);
+  svgEl("rect", { x: 0, y: 0, width: W, height: H, fill: "white" }, mask);
+  svgEl("rect", { x: rx, y: ry, width: rw, height: rh, rx: 12, ry: 12, fill: "black" }, mask);
+  svgEl("rect", { x: 0, y: 0, width: W, height: H, fill: "rgba(14,16,22,0.42)", mask: `url(#${maskId})` }, svg);
+  svgEl("rect", { x: rx, y: ry, width: rw, height: rh, rx: 12, ry: 12, fill: "none", stroke: "rgba(255,210,63,0.85)", "stroke-width": 2.5 }, svg);
+  stage.layer.prepend(svg);
+  requestAnimationFrame(() => svg.classList.add("in"));
+  await sleep(220);
+  return new HtmlMark(svg);
 }
 
 export async function point(stage, op) {
