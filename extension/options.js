@@ -12,7 +12,7 @@ const hint = (key) => (key.length > 12 ? `${key.slice(0, 6)}…${key.slice(-4)}`
 
 const liveModels = {}; // provider -> [{ id, name }]
 
-function fillModelList(provider) {
+function fillModelList(provider, currentModel) {
   const seen = new Set();
   const list = [];
   for (const m of liveModels[provider] || []) {
@@ -27,21 +27,36 @@ function fillModelList(provider) {
       list.push({ id, name: "" });
     }
   }
-  $("#models").innerHTML = list.map((m) => `<option value="${m.id}"${m.name ? ` label="${m.name.replace(/"/g, "&quot;")}"` : ""}></option>`).join("");
+  if (currentModel && !seen.has(currentModel)) list.unshift({ id: currentModel, name: "" });
+  const sel = $("#model");
+  sel.innerHTML = "";
+  for (const m of list) {
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    opt.textContent = m.name ? `${m.name} (${m.id})` : m.id;
+    sel.appendChild(opt);
+  }
+  const customOpt = document.createElement("option");
+  customOpt.value = "__custom__";
+  customOpt.textContent = "Other / custom model…";
+  sel.appendChild(customOpt);
+  if (document.activeElement !== $("#model-custom")) {
+    sel.value = currentModel || list[0]?.id || "__custom__";
+    $("#model-custom").hidden = sel.value !== "__custom__";
+  }
 }
 
 async function fetchModelsFor(provider) {
   const res = await chrome.runtime.sendMessage({ type: "list-models", provider }).catch(() => ({ models: [] }));
   if (Array.isArray(res?.models) && res.models.length) {
     liveModels[provider] = res.models;
-    if (s?.provider === provider) fillModelList(provider);
+    if (s?.provider === provider) fillModelList(provider, s.models[provider]);
   }
 }
 
 function render() {
   for (const r of $$("input[name=provider]")) r.checked = r.value === s.provider;
-  fillModelList(s.provider);
-  $("#model").value = s.models[s.provider];
+  fillModelList(s.provider, s.models[s.provider]);
   $("#effort").value = s.effort;
   $("#speak").checked = s.speak;
   $("#captions").checked = s.captions;
@@ -123,6 +138,16 @@ for (const r of $$("input[name=provider]")) {
 }
 $("#refresh-models").addEventListener("click", () => s && fetchModelsFor(s.provider));
 $("#model").addEventListener("change", (e) => {
+  const val = e.target.value;
+  if (val === "__custom__") {
+    $("#model-custom").hidden = false;
+    $("#model-custom").focus();
+    return;
+  }
+  $("#model-custom").hidden = true;
+  if (val) save({ models: { ...s.models, [s.provider]: val } });
+});
+$("#model-custom").addEventListener("change", (e) => {
   const model = e.target.value.trim();
   if (model) save({ models: { ...s.models, [s.provider]: model } });
 });

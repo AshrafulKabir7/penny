@@ -1,7 +1,7 @@
 {
   "name": "penny",
   "productName": "Penny",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Real-time graphics for AI: ask out loud, get diagrams and 3D scenes drawn right on your screen.",
   "main": "src/main/main.js",
   "private": true,
@@ -43,6 +43,7 @@
       "package.json",
       "src/**",
       "voice/**",
+      "node_modules/three/examples/jsm/**",
       "!**/*.map"
     ],
     "asarUnpack": [

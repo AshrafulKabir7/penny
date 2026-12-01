@@ -177,8 +177,8 @@
         </div>
         <div class="row">
           <span class="label">Model</span>
-          <input data-model-input="claude" list="list-claude" spellcheck="false" style="flex: 1 1 200px" placeholder="Pick or type any Claude model" />
-          <datalist id="list-claude"></datalist>
+          <select data-model-select="claude" style="flex: 1 1 200px"></select>
+          <input data-model-custom="claude" spellcheck="false" placeholder="Custom Claude model id" style="flex: 1 1 160px; display: none" />
           <button data-use-provider="claude">Use Claude</button>
         </div>
         <div class="msg" data-msg></div>
@@ -198,8 +198,8 @@
         </div>
         <div class="row">
           <span class="label">Model</span>
-          <input data-model-input="openai" list="list-openai" spellcheck="false" style="flex: 1 1 200px" placeholder="Pick or type any OpenAI model" />
-          <datalist id="list-openai"></datalist>
+          <select data-model-select="openai" style="flex: 1 1 200px"></select>
+          <input data-model-custom="openai" spellcheck="false" placeholder="Custom OpenAI model id" style="flex: 1 1 160px; display: none" />
           <button data-use-provider="openai">Use OpenAI</button>
         </div>
         <div class="msg" data-msg></div>
@@ -213,8 +213,8 @@
         </div>
         <div class="row">
           <span class="label">Model</span>
-          <input data-model-input="codex" list="list-codex" spellcheck="false" style="flex: 1 1 200px" placeholder="default, gpt-5.4, o3…" />
-          <datalist id="list-codex"></datalist>
+          <select data-model-select="codex" style="flex: 1 1 200px"></select>
+          <input data-model-custom="codex" spellcheck="false" placeholder="Custom ChatGPT model id" style="flex: 1 1 160px; display: none" />
           <button data-use-provider="codex">Use ChatGPT</button>
         </div>
         <div class="msg" data-msg></div>
@@ -234,8 +234,8 @@
         </div>
         <div class="row">
           <span class="label">Model</span>
-          <input data-model-input="gemini" list="list-gemini" spellcheck="false" style="flex: 1 1 200px" placeholder="Pick or type any Gemini model" />
-          <datalist id="list-gemini"></datalist>
+          <select data-model-select="gemini" style="flex: 1 1 200px"></select>
+          <input data-model-custom="gemini" spellcheck="false" placeholder="Custom Gemini model id" style="flex: 1 1 160px; display: none" />
           <button data-use-provider="gemini">Use Gemini</button>
         </div>
         <div class="msg" data-msg></div>
@@ -250,8 +250,8 @@
         </div>
         <div class="row">
           <span class="label">Model</span>
-          <input data-model-input="agy" list="list-agy" spellcheck="false" style="flex: 1 1 200px" placeholder="Pick any Antigravity model" />
-          <datalist id="list-agy"></datalist>
+          <select data-model-select="agy" style="flex: 1 1 200px"></select>
+          <input data-model-custom="agy" spellcheck="false" placeholder="Custom Antigravity model id" style="flex: 1 1 160px; display: none" />
           <button data-use-provider="agy">Use Google</button>
         </div>
         <div class="msg" data-msg></div>
@@ -311,20 +311,27 @@
         $("[data-login]", section("codex")).textContent = s.codex === "signed-in" ? "Sign in again" : "Sign in with ChatGPT";
         $("[data-login]", section("codex")).disabled = s.codex === "missing";
         const fillList = (kind, list, fallback) => {
-          const dl = $(`#list-${kind}`);
-          if (dl) {
-            dl.innerHTML = "";
-            for (const m of list || []) {
-              const opt = document.createElement("option");
-              opt.value = m.id;
-              if (m.name && m.name !== m.id) opt.label = m.name;
-              dl.appendChild(opt);
-            }
+          const sel = $(`[data-model-select="${kind}"]`);
+          const customInp = $(`[data-model-custom="${kind}"]`);
+          if (!sel) return;
+          const active = s.model.startsWith(`${kind}:`) ? s.model.slice(kind.length + 1) : "";
+          const chosen = active || (sel.value && sel.value !== "__custom__" ? sel.value : "") || fallback || list?.[0]?.id || "";
+          const items = [...(list || [])];
+          if (chosen && !items.some((m) => m.id === chosen)) items.unshift({ id: chosen, name: chosen });
+          sel.innerHTML = "";
+          for (const m of items) {
+            const opt = document.createElement("option");
+            opt.value = m.id;
+            opt.textContent = m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id;
+            sel.appendChild(opt);
           }
-          const inp = $(`[data-model-input="${kind}"]`);
-          if (inp && document.activeElement !== inp) {
-            const active = s.model.startsWith(`${kind}:`) ? s.model.slice(kind.length + 1) : "";
-            inp.value = active || inp.value || fallback || list?.[0]?.id || "";
+          const customOpt = document.createElement("option");
+          customOpt.value = "__custom__";
+          customOpt.textContent = "Other / custom model…";
+          sel.appendChild(customOpt);
+          if (document.activeElement !== customInp) {
+            sel.value = chosen || items[0]?.id || "__custom__";
+            if (customInp) customInp.style.display = sel.value === "__custom__" ? "" : "none";
           }
         };
         fillList("claude", s.models?.claude, s.claudeModel);
@@ -408,16 +415,22 @@
       const SECTION_FOR = { claude: "anthropic", openai: "openai", codex: "codex", gemini: "google", agy: "google-account" };
       for (const b of $$("[data-use-provider]")) {
         const kind = b.dataset.useProvider;
-        const inp = $(`[data-model-input="${kind}"]`);
+        const sel = $(`[data-model-select="${kind}"]`);
+        const customInp = $(`[data-model-custom="${kind}"]`);
+        sel.onchange = () => {
+          const isCustom = sel.value === "__custom__";
+          customInp.style.display = isCustom ? "" : "none";
+          if (isCustom) customInp.focus();
+        };
         const apply = async () => {
-          const model = inp.value.trim();
+          const model = (sel.value === "__custom__" ? customInp.value : sel.value).trim();
           const res = await window.accounts.use(`${kind}:${model}`);
           if (res.error) return say(SECTION_FOR[kind], res.error, "bad");
           if (res.state) render(res.state);
           say(SECTION_FOR[kind], `Now using ${model}.`, "ok");
         };
         b.onclick = apply;
-        inp.onkeydown = (e) => e.key === "Enter" && apply();
+        customInp.onkeydown = (e) => e.key === "Enter" && apply();
       }
       for (const a of $$("[data-link]")) a.onclick = () => window.accounts.open(a.dataset.link);
 
